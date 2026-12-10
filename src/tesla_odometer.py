@@ -45,7 +45,7 @@ def collect():
         config = json.loads(read_protected(store_path()))
         now = datetime.now(timezone.utc)
         if config["expires_at"] <= now.timestamp() + 60:
-            token = request_token(session, config["client_id"], config["client_secret"], HOME_SCOPE,
+            token = request_token(session, config["client_id"], config["client_secret"], config.get("scope", HOME_SCOPE),
                                   grant_type="refresh_token", refresh_token=config["refresh_token"])
             save_token(config, token, now)
         session.headers["Authorization"] = "Bearer " + config["access_token"]

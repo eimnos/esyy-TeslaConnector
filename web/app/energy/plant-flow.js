@@ -18,10 +18,10 @@ const topology = {
   tesla: { path: "M 378 675 H 629 Q 650 675 650 696 V 730", endpoint: [650, 730] }
 };
 
-function Flow({ area, active = false, reverse = false }) {
+function Flow({ area, active = false, reverse = false, connected = false }) {
   const { path, endpoint } = topology[area];
   return (
-    <g className={styles.flow} data-area={area} data-active={active}
+    <g className={styles.flow} data-area={area} data-active={active} data-connected={connected}
       data-direction={active ? (reverse ? "reverse" : "forward") : "idle"}>
       <path className={styles.flowShadow} d={path} />
       <path className={styles.flowTrack} d={path} />
@@ -94,8 +94,8 @@ export default function PlantFlow({ measurements, current, timestamp, pvCandidat
           <div className={styles.houseLights} aria-hidden="true"><span /><span /><span /></div>
           <svg className={styles.flowOverlay} viewBox="0 0 1000 1250" aria-hidden="true">
             <Flow area="battery" active={batteryActive} reverse={battery > 0} />
-            <Flow area="charging" active={teslaActive} />
-            <Flow area="tesla" active={teslaActive} />
+          <Flow area="charging" active={teslaActive} connected={showTesla} />
+          <Flow area="tesla" active={teslaActive} connected={showTesla} />
             <Flow area="jaecoo" />
             <Flow area="solar" active={solarActive} />
             <Flow area="home" active={homeActive} />

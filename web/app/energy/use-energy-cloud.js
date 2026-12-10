@@ -10,6 +10,15 @@ const client = url && key ? createClient(url, key, {
 }) : null;
 const siteId = "esyy-home";
 
+export async function readLedgerSeed() {
+  if (!client) return null;
+  const {data,error} = await client.from("afore_telemetry_samples").select("sample")
+    .eq("site_id",siteId).eq("source","energy_ledger_seed")
+    .order("sample_timestamp",{ascending:false}).limit(1).maybeSingle();
+  if (error) throw error;
+  return data?.sample ?? null;
+}
+
 export function useEnergyCloud() {
   const [session, setSession] = useState(null);
   const [ready, setReady] = useState(!client);

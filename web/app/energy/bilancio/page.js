@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useEnergyCloud } from "../use-energy-cloud";
+import { readLedgerSeed, useEnergyCloud } from "../use-energy-cloud";
+import EnergyNav from "../energy-nav";
 import styles from "./bilancio.module.css";
 
 const sections = ["Riepilogo", "Fotovoltaico", "Bollette", "GSE", "Ricariche", "Parametri"];
@@ -61,10 +62,10 @@ export default function BalancePage() {
   if (cloud.configured && (!cloud.session || !["ready","empty"].includes(cloud.reading?.state))) {
     return <main className={styles.page} data-energy-shell><h1>Bilancio</h1><p>Accedi a ESYY Energy per aprire il bilancio.</p><Link href="/energy">Vai a ESYY Energy</Link></main>;
   }
-  return <Ledger key={cloud.session?.user?.id ?? "local"} storageKey={`esyy-balance-v1:${cloud.session?.user?.id ?? "local"}`}/>;
+  return <Ledger key={cloud.session?.user?.id ?? "local"} cloudEnabled={cloud.configured} storageKey={`esyy-balance-v1:${cloud.session?.user?.id ?? "local"}`}/>;
 }
 
-function Ledger({storageKey}) {
+function Ledger({storageKey,cloudEnabled}) {
   const [data,setData] = useState(null);
   const [month,setMonth] = useState(() => new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Rome",year:"numeric",month:"2-digit"}).format(new Date()));
   const [tab,setTab] = useState(0);
@@ -74,6 +75,17 @@ function Ledger({storageKey}) {
     try { setData(JSON.parse(localStorage.getItem(storageKey)) ?? {months:{},params:defaults,rates:{},sessions:[],places:{casa:"home",lidl:"free"},headings:[]}); }
     catch { setNotice("Dati locali illeggibili."); }
   },[storageKey]);
+  useEffect(()=>{
+    if (!cloudEnabled) return;
+    let active=true;
+    readLedgerSeed().then(raw=>{
+      if (!active || raw?.version!==1 || !Array.isArray(raw.rows) || !Array.isArray(raw.headings)) return;
+      const imported=Object.fromEntries(raw.rows.map(row=>[monthKey(row[0],row[1]),importedMonth(row)]));
+      setData(current=>current && ({...current,headings:current.headings.length?current.headings:raw.headings,
+        months:{...imported,...current.months},params:{...defaults,...raw.parameters,...Object.fromEntries(Object.entries(current.params).filter(([,v])=>v!==null))}}));
+    }).catch(()=>{if(active)setNotice("Storico online momentaneamente indisponibile.");});
+    return ()=>{active=false;};
+  },[cloudEnabled,storageKey]);
   function save(next,message="Salvato su questo dispositivo.") {
     try { localStorage.setItem(storageKey,JSON.stringify(next)); setData(next); setNotice(message); }
     catch { setNotice("Salvataggio locale non riuscito."); }
@@ -86,6 +98,9 @@ function Ledger({storageKey}) {
   const aggregate=months.map(key=>balance(data.months[key],effectiveParams(data,key))).filter(value=>present(value?.savings));
   const recovered=aggregate.length ? aggregate.reduce((a,b)=>a+b.savings,0) : null;
   const net=present(effective.cost) ? effective.cost*(1-effective.deduction/100):null;
+  const series=Object.keys(data.months).sort().slice(-12).map(date=>({date,value:balance(data.months[date],effectiveParams(data,date))?.savings}));
+  const scale=Math.max(1,...series.map(item=>Math.abs(item.value ?? 0)));
+  const missing=[!present(monthData.bill)&&"Importo bolletta",!present(monthData.gse)&&"Ricavo GSE"].filter(Boolean);
   const allCharges=data.sessions.filter(session=>session.date.slice(0,7)===month);
   const toReview=allCharges.filter(session=>price(session,data)===null);
   const reviewed=allCharges.filter(session=>price(session,data)!==null);
@@ -132,7 +147,7 @@ function Ledger({storageKey}) {
   }
 
   return <main className={styles.page} data-energy-shell lang="it">
-    <header className={styles.header}><div><Link href="/energy">← Energia</Link><h1>Bilancio mensile</h1></div>
+    <header className={styles.header}><div><span className={styles.brand}>ESYY ENERGY</span><h1>Bilancio mensile</h1></div>
       <label>Mese <input type="month" value={month} onChange={event=>event.target.value&&setMonth(event.target.value)} /></label></header>
     <nav className={styles.menu} aria-label="Sezioni bilancio">{sections.map((name,i)=><button key={name} type="button" aria-current={tab===i?"page":undefined} onClick={()=>setTab(i)}>{name}</button>)}</nav>
     <p className={styles.status} role="status">{notice}</p>
@@ -143,15 +158,18 @@ function Ledger({storageKey}) {
       touch.current=null;
     }}>
       {tab===0 && <>
+        <div className={styles.hero}><div><span>Risparmio del mese</span><strong>{money(thisBalance?.savings)}</strong><small>{present(thisBalance?.savings) ? (thisBalance.estimated ? "Stima con i dati disponibili" : "Con bolletta e ricavo GSE inseriti") : "Misure o tariffe mancanti"}</small></div>
+          <div className={styles.recovery}><span>Ammortamento</span><strong>{present(recovered)&&net>0?number.format(100*recovered/net)+"%":"—"}</strong><progress aria-label="Quota di ammortamento" value={present(recovered)&&net>0?Math.max(0,Math.min(1,recovered/net)):0} max="1"/><small>{money(recovered)} recuperati su {money(net)}</small></div></div>
         <div className={styles.kpis}>{[
-          ["Risparmio del mese",money(thisBalance?.savings),thisBalance?.estimated?"Con stime":"Bollette e GSE inseriti"],
-          ["Risparmio fino al mese selezionato",money(recovered),`${aggregate.length} mesi con calcolo disponibile`],
-          ["Costo netto impianto",money(net),"Detrazione prevista"],
-          ["Quota recuperata",present(recovered)&&net>0?number.format(100*recovered/net)+"%":"—","Risparmio rispetto al costo netto"],
           ["Consumo",present(monthData.use)?number.format(monthData.use)+" kWh":"—",""],
-          ["Prelievo / immissione",[monthData.buy,monthData.sold].map(v=>present(v)?number.format(v):"—").join(" / ")+" kWh",""],
-          ["Ricariche con costo",money(chargingTotal),`${toReview.length} da completare`]
+          ["Prelievo",present(monthData.buy)?number.format(monthData.buy)+" kWh":"—",""],
+          ["Immissione",present(monthData.sold)?number.format(monthData.sold)+" kWh":"—",""],
+          ["Ricariche con costo",money(chargingTotal),toReview.length?`${toReview.length} da completare`:""]
         ].map(([label,value,detail])=><article key={label} className={styles.card}><span>{label}</span><strong>{value}</strong>{detail&&<small>{detail}</small>}</article>)}</div>
+        {series.some(item=>present(item.value))&&<section className={styles.card}><h2>Risparmio mensile</h2><div className={styles.graph}>
+          {series.map(item=><button type="button" className={styles.graphMonth} key={item.date} onClick={()=>setMonth(item.date)} aria-label={`${item.date}: ${money(item.value)}`} aria-pressed={month===item.date}>
+            <span className={styles.track}><span style={{height:`${present(item.value)?Math.max(4,Math.abs(item.value)/scale*100):0}%`}} data-negative={item.value<0}/></span><span>{item.date.slice(5)}/{item.date.slice(2,4)}</span></button>)}</div></section>}
+        {missing.length>0&&<div className={styles.missing}><strong>Da completare</strong>{missing.map(label=><button key={label} onClick={()=>setTab(label==="Ricavo GSE"?3:2)}>{label} →</button>)}</div>}
         {monthData.source && <details className={styles.card}><summary>Riga originale del foglio</summary><dl>{data.headings.slice(2).map((label,i)=>label&&monthData.source[i+2]!==""&&monthData.source[i+2]!=null&&<div key={i}><dt>{label}</dt><dd>{typeof monthData.source[i+2]==="number"?number.format(monthData.source[i+2]):monthData.source[i+2]}</dd></div>)}</dl></details>}
         <p className={styles.storage}>Questa versione salva il bilancio nel browser. <button onClick={exportBalance}>Esporta una copia</button></p>
       </>}
@@ -186,6 +204,7 @@ function Ledger({storageKey}) {
         <div className={styles.card}><h2>Importa lo storico del foglio</h2><label>File storico JSON<input type="file" accept=".json,application/json" onChange={importHistory}/></label></div>
       </>}
     </section>
+    <EnergyNav current="balance" />
   </main>;
 }
 

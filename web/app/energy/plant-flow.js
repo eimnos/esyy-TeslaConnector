@@ -30,7 +30,7 @@ function Flow({ area, active = false, reverse = false }) {
   );
 }
 
-function Pin({ area, label, value, active = false, caption, soc }) {
+function Pin({ area, label, value, active = false, caption, soc, approximate = false }) {
   const hasSoc = Number.isFinite(soc) && soc >= 0 && soc <= 100;
   return (
     <div className={styles.pin} data-area={area} data-active={active}
@@ -39,7 +39,7 @@ function Pin({ area, label, value, active = false, caption, soc }) {
       {value !== undefined && (
         <strong className={styles.pinPower}>
           {Number.isFinite(value)
-            ? <>{powerFormat.format(value / 1000)} <span className={styles.unit}>kW</span></>
+            ? <>{approximate && "≈ "}{powerFormat.format(value / 1000)} <span className={styles.unit}>kW</span></>
             : <span aria-label="Misura non disponibile">—</span>}
         </strong>
       )}
@@ -60,6 +60,7 @@ export default function PlantFlow({ measurements, current, timestamp, pvCandidat
   const teslaUntil = Date.parse(tesla?.valid_until);
   const showTesla = tesla?.home_connected === true && teslaUntil > Date.now();
   const teslaPower = showTesla ? tesla.measurements?.tesla_charge_power_w : undefined;
+  const teslaEstimate = showTesla && tesla.measurements?.tesla_charge_power_method === "voltage_current_estimate";
   const teslaActive = Number.isFinite(teslaPower) && teslaPower > 0;
   const teslaObserved = showTesla ? Date.parse(tesla.observed_at) : NaN;
   const subtractTesla = Boolean(current && teslaActive && Number.isFinite(home) && home >= teslaPower &&
@@ -93,13 +94,13 @@ export default function PlantFlow({ measurements, current, timestamp, pvCandidat
         <div className={styles.pins} aria-label="Misure elettriche">
           <Pin area="solar" label="Fotovoltaico" value={pv ?? null} active={solarActive} />
           <Pin area="home" label="Casa" value={subtractTesla ? home - teslaPower : home ?? null}
-            caption={subtractTesla ? "Esclusa Tesla" : undefined} active={homeActive} />
+            caption={subtractTesla ? "Esclusa Tesla" : undefined} active={homeActive} approximate={subtractTesla && teslaEstimate} />
           <Pin area="grid" label="Rete" value={gridPower} caption={gridLabel} active={gridActive} />
           <Pin area="inverter" label="Inverter" active={solarActive || homeActive || gridActive || batteryActive} />
           <Pin area="battery" label="Batteria" value={batteryPowerKnown ? Math.abs(battery) : null}
             soc={batterySoc} caption={batteryCaption} active={batteryActive} />
           <Pin area="tesla" label="Tesla" value={showTesla ? teslaPower ?? null : undefined}
-            soc={showTesla ? tesla.measurements?.tesla_soc_pct : undefined} active={teslaActive}
+            soc={showTesla ? tesla.measurements?.tesla_soc_pct : undefined} active={teslaActive} approximate={teslaEstimate}
             caption={showTesla && <>
               {teslaActive ? "In ricarica" : "Collegata"}
               {Number.isFinite(teslaObserved) && <> · <time dateTime={tesla.observed_at}>{clockFormat.format(teslaObserved)}</time></>}

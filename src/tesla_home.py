@@ -93,6 +93,23 @@ def at_home(home: tuple, point: tuple) -> bool:
     return 12_742_000 * asin(sqrt(min(1, haversine))) <= HOME_RADIUS_METRES
 
 
+def charge_power(charge: dict, reported_kw: float | None) -> dict:
+    voltage = charge.get("charger_voltage")
+    current = charge.get("charger_actual_current")
+    phases = charge.get("charger_phases")
+    voltage = voltage if type(voltage) in (int, float) and isfinite(voltage) and voltage > 0 else None
+    current = current if type(current) in (int, float) and isfinite(current) and current >= 0 else None
+    single_phase_ac = type(phases) in (int, float) and phases == 1 and charge.get("fast_charger_present") is not True
+    if single_phase_ac and voltage is not None and current is not None and (current > 0 or not reported_kw):
+        power_w, method = voltage * current, "voltage_current_estimate"
+    else:
+        power_w = reported_kw * 1000 if reported_kw is not None else None
+        method = "tesla" if power_w is not None else None
+    return {"tesla_charge_power_w": power_w, "tesla_charge_power_method": method,
+            "tesla_charge_voltage_v": voltage, "tesla_charge_current_a": current,
+            "tesla_charge_phases": phases if type(phases) in (int, float) and phases in (1, 2, 3) else None}
+
+
 def public_sample(data: dict, home: tuple, now: datetime) -> dict:
     point = observed_position(data, now) if connected_cable(data, now) else None
     allowed = point is not None and at_home(home, point)
@@ -106,7 +123,7 @@ def public_sample(data: dict, home: tuple, now: datetime) -> dict:
         sample["valid_until"] = (now + timedelta(minutes=POLL_MINUTES, seconds=15)).isoformat()
         sample["measurements"] = {
             "tesla_soc_pct": soc if soc is not None and isfinite(soc) and 0 <= soc <= 100 else None,
-            "tesla_charge_power_w": kw * 1000 if kw is not None else None,
+            **charge_power(data["charge_state"], kw),
         }
     return sample
 

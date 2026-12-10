@@ -6,6 +6,7 @@ const powerFormat = new Intl.NumberFormat("it-IT", {
   maximumFractionDigits: 3
 });
 const clockFormat = new Intl.DateTimeFormat("it-IT", { timeStyle: "short", timeZone: "Europe/Rome" });
+const precipitation = [[14,64],[24,80],[33,66],[42,87],[51,70],[61,83],[71,66],[80,82],[89,68]];
 
 const topology = {
   solar: { path: "M 325 217 V 250 Q 325 268 344 268 H 420 Q 440 268 440 286 V 581 Q 440 605 464 605 H 490" },
@@ -79,7 +80,12 @@ export default function PlantFlow({ measurements, current, timestamp, pvCandidat
 
   return (
     <figure className={styles.plant} aria-label="Schema dell’impianto" data-phase={weather?.phase} data-weather={weather?.scene}>
-      <div className={styles.weatherSky} aria-hidden="true"><span /></div>
+      <div className={styles.weatherSky} aria-hidden="true">
+        <span className={styles.weatherDisc} />
+        <span className={styles.cloud} /><span className={styles.cloud} /><span className={styles.cloud} />
+        <span className={styles.fogBanks} />
+        {precipitation.map(([x,y])=><span key={x} className={styles.precipitation} style={{"--x":`${x}%`,"--y":`${y}%`}} />)}
+      </div>
       <div className={styles.scene} data-phase={weather?.phase} data-weather={weather?.scene}>
         <Image src="/energy-home-portrait.webp" alt="Impianto visto dall’alto, casa con pannelli, rete e due auto parallele sul vialetto"
           fill priority unoptimized sizes="(max-width: 680px) 94vw, 600px" />

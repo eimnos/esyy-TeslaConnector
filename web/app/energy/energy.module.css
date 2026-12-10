@@ -121,13 +121,13 @@
 .plant[data-weather="snow"] .precipitation{width:10px;height:10px;transform:rotate(12deg) scale(var(--scale));background:linear-gradient(90deg,transparent 43%,white 43% 57%,transparent 57%),linear-gradient(30deg,transparent 44%,white 44% 56%,transparent 56%),linear-gradient(150deg,transparent 44%,white 44% 56%,transparent 56%);opacity:.63}
 @media (max-width:680px){
   .weatherStage{width:100%;border-radius:0}
-  .weatherSky{height:clamp(106px,21vw,136px)}
+  .weatherSky{height:calc(clamp(106px,21vw,136px) + 20px)}
   .weatherDisc{top:41%}
 }
 @media (display-mode:standalone) and (max-width:680px){
   .mobileHeader{padding-top:calc(18px + env(safe-area-inset-top))}
-  .weatherSky{height:calc(clamp(105px,15svh,155px) + env(safe-area-inset-top) + 8px);}
-  .weatherDisc{top:calc(47px + env(safe-area-inset-top))}
+  .weatherSky{height:calc(clamp(105px,15svh,155px) + env(safe-area-inset-top) + 28px);}
+  .weatherDisc{top:calc(55px + env(safe-area-inset-top))}
 }
 
 .pin[data-area="climate"] { --x: 12.5%; --y: 71%; }
@@ -160,6 +160,9 @@ button.pin:focus-visible { outline: 2px solid white; outline-offset: 3px; }
 .detailInner {
   width:min(100%, 700px); margin:auto; box-sizing:border-box;
   padding:max(24px, env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+}
+@media (max-width:680px) {
+  .detailInner { padding-top:max(36px, calc(env(safe-area-inset-top) + 24px)); }
 }
 .detailHeader { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:12px; margin-bottom:22px; }
 .detailHeader h2 { margin:0; font-size:clamp(1.7rem, 6vw, 2.6rem); letter-spacing:-.04em; }

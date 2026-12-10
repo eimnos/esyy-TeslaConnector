@@ -1,4 +1,7 @@
 .page { max-width: 1000px; margin: 32px auto; display: grid; gap: 16px; }
+.signIn { max-width: 420px; margin: clamp(24px, 12vh, 105px) auto; background: white; border: 1px solid #d5e2d7; border-radius: 20px; padding: 28px; }
+.signIn h1 { margin: 8px 0 12px; }
+.brand { color: #397454; font: 600 .78rem var(--font-mono); letter-spacing: .14em; }
 .intro { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
 .intro p { margin: 0 0 6px; color: #397454; font: 600 .78rem var(--font-mono); letter-spacing: .14em; }
 .intro h1 { margin: 0; font-size: clamp(2rem, 5vw, 3.75rem); line-height: 1.08; letter-spacing: -.05em; }

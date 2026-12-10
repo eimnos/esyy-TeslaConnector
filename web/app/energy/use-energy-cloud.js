@@ -61,7 +61,7 @@ export function useEnergyCloud() {
       }
     }
     refresh();
-    const timer = setInterval(refresh, 10000);
+    const timer = setInterval(refresh, 5000);
     document.addEventListener("visibilitychange", refresh);
     return () => {
       active = false;

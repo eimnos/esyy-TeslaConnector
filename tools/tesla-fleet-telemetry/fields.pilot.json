@@ -1,0 +1,10 @@
+{
+  "BatteryLevel": { "interval_seconds": 60 },
+  "DetailedChargeState": { "interval_seconds": 10 },
+  "ChargingCableType": { "interval_seconds": 10 },
+  "ChargePortLatch": { "interval_seconds": 10 },
+  "Location": { "interval_seconds": 60 },
+  "ACChargingPower": { "interval_seconds": 10 },
+  "ChargerVoltage": { "interval_seconds": 30 },
+  "ChargerPhases": { "interval_seconds": 60 }
+}

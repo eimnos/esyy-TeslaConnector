@@ -138,21 +138,27 @@ export function useEnergyCloud() {
     signIn: () => changeSession(true), signOut: () => changeSession(false)
   };
 }
-export async function readEnergyDay(signal) {
-  const end = new Date();
-  const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome", dateStyle: "short" });
-  const start = new Date(end.getTime() - 26 * 3600000);
+const romeDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Rome" });
+
+export function energyDate(date = new Date()) {
+  return romeDate.format(date);
+}
+
+export async function readEnergyDay(signal, selectedDay = energyDate()) {
+  const utcMidnight = Date.parse(selectedDay + "T00:00:00Z");
+  const start = new Date(utcMidnight - 2 * 3600000);
+  const end = new Date(Math.min(Date.now(), utcMidnight + 24 * 3600000));
   const rows = [];
   let cursor = start.toISOString();
   while (!signal.aborted) {
     const { data, error } = await client.from("afore_telemetry_samples")
-      .select("sample_timestamp,sample->measurements")
+      .select("sample_timestamp,measurements:sample->measurements")
       .eq("site_id", siteId).eq("source", "afore_solarman_v5")
       .gt("sample_timestamp", cursor).lte("sample_timestamp", end.toISOString())
       .order("sample_timestamp").limit(750).abortSignal(signal);
     if (error) throw error;
     if (!data.length) break;
-    rows.push(...data.filter(row => day.format(new Date(row.sample_timestamp)) === day.format(end)));
+    rows.push(...data.filter(row => energyDate(new Date(row.sample_timestamp)) === selectedDay));
     cursor = data.at(-1).sample_timestamp;
     if (data.length < 750) break;
   }

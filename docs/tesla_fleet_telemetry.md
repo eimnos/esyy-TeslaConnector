@@ -11,3 +11,9 @@ Il ricevitore deve correlare gli eventi per veicolo e per ora di osservazione. C
 Riferimenti:
 - https://developer.tesla.com/docs/fleet-api/fleet-telemetry
 - https://developer.tesla.com/docs/fleet-api/fleet-telemetry/available-data
+
+## Preflight del ricevitore
+
+Il compose in `tools/tesla-fleet-telemetry` avvia il ricevitore ufficiale in modalità preflight. Usa il tag Tesla verificato sul registro e imposta `TESLA_TLS_DIR` su una directory contenente `tls.crt` (catena del server) e `tls.key`. L'indirizzo predefinito è locale. L'host definitivo deve inoltrare TCP preservando la terminazione mTLS sul ricevitore.
+
+Questa configurazione serve a controllare il servizio e il certificato prima dell'associazione. Per ricevere misure serve configurare un dispatcher per i dati veicolo e attivare il filtro casa/cavo prima di inviare la configurazione all'auto.

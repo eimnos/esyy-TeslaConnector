@@ -20,7 +20,7 @@
 .context { color: #bdd9cd; margin: 8px 0 0; font-size: .85rem; }
 .plant { display: grid; gap: 10px; margin: 15px 0 0; }
 .scene { aspect-ratio: 4 / 5; position: relative; overflow: hidden; margin: 0; }
-.scene img { object-fit: contain; filter: brightness(var(--light, 1)) saturate(var(--color, 1)); opacity: var(--art-opacity, .95); clip-path: polygon(2% 90.3%,7.3% 30.5%,8.6% 30.5%,9.6% 24.7%,63.6% 24.7%,64% 22.2%,67% 20.8%,69% 20.8%,71.7% 22.2%,71.7% 24.6%,74.8% 24.6%,77% 33.9%,79% 33.9%,79% 30.5%,81.2% 29.8%,83% 15.6%,78.3% 15.5%,78.3% 14.8%,82.8% 12.8%,79.2% 11%,83% 9.6%,84% 7.1%,85.3% 7.4%,86.4% 9.8%,89.5% 11%,88.8% 12.1%,85.6% 12.9%,90.4% 14.8%,90.4% 15.9%,87.2% 15.9%,88.5% 30.1%,89.1% 32.9%,89.1% 33.9%,92.9% 33.9%,98.2% 90.3%); transition: filter .6s ease; }
+.scene img { pointer-events: none; object-fit: contain; filter: brightness(var(--light, 1)) saturate(var(--color, 1)); opacity: var(--art-opacity, .95); clip-path: polygon(2% 90.3%,7.3% 30.5%,8.6% 30.5%,9.6% 24.7%,63.6% 24.7%,64% 22.2%,67% 20.8%,69% 20.8%,71.7% 22.2%,71.7% 24.6%,74.8% 24.6%,77% 33.9%,79% 33.9%,79% 30.5%,81.2% 29.8%,83% 15.6%,78.3% 15.5%,78.3% 14.8%,82.8% 12.8%,79.2% 11%,83% 9.6%,84% 7.1%,85.3% 7.4%,86.4% 9.8%,89.5% 11%,88.8% 12.1%,85.6% 12.9%,90.4% 14.8%,90.4% 15.9%,87.2% 15.9%,88.5% 30.1%,89.1% 32.9%,89.1% 33.9%,92.9% 33.9%,98.2% 90.3%); transition: filter .6s ease; }
 .scene[data-weather="clear"][data-phase="day"] { --light: 1.15; --color: 1.07; }
 .scene:is([data-weather="rain"], [data-weather="cloudy"], [data-weather="snow"], [data-weather="fog"]) { --light: .88; --color: .72; }
 .scene[data-phase="night"] { --light: .33; --color: .7; }
@@ -175,7 +175,7 @@
   clip-path:polygon(59% 0, 100% 0, 62% 41%, 91% 41%, 9% 100%, 38% 55%, 6% 55%);
 }
 
-button.pin { font-family: inherit; cursor: pointer; }
+button.pin { font-family: inherit; cursor: pointer; pointer-events: auto; }
 button.pin:focus-visible { outline: 2px solid white; outline-offset: 3px; }
 .climateUnit { position: absolute; z-index: 2; left: 8%; top: 62.8%; width: 7.6%; pointer-events: none; }
 .details {
@@ -191,3 +191,17 @@ button.pin:focus-visible { outline: 2px solid white; outline-offset: 3px; }
 .details dd { margin: 4px 0 0; font-size: 1.25rem; font-weight: 650; }
 .details svg { width:100%; display:block; }
 .chartHours { display:flex; justify-content:space-between; font-size:.8rem; }
+
+.explorer { max-width: 760px; min-height: 100dvh; margin: auto; padding: 24px 12px 110px; background: #102b24; color: #eef9f4; }
+.explorer h1 { margin: 0 0 16px; }
+.chartFilters, .chartSeries { display:flex; flex-wrap:wrap; gap:8px; margin-block:12px; }
+.chartFilters label { display:grid; gap:4px; font-size:.85rem; }
+.chartFilters input, .chartFilters select, .chartSeries button { font:inherit; border:1px solid #6b8c80; border-radius:8px; padding:7px; color:inherit; background:#193d32; }
+.chartSeries button { font-size:.8rem; cursor:pointer; }
+.chartSeries button[aria-pressed="true"] { border-color:var(--series); color:var(--series); }
+.explorerChart { width:100%; display:block; margin-top:14px; touch-action:pan-y; }
+.explorerChart text { fill:#d3e6dc; font-size:12px; }
+.chartCursor { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; }
+.chartCursor input { width:100%; grid-column:1 / -1; accent-color:#81e8ba; }
+.chartValues { list-style:none; padding:0; }
+.chartValues li { display:flex; justify-content:space-between; gap:12px; padding:6px; border-bottom:1px solid #456358; }

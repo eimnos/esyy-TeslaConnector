@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { readEnergyDay } from "./use-energy-cloud";
 import styles from "./energy.module.css";
 
-const series = {
+export const series = {
   grid: ["Prelievo dalla rete", "grid_import_w"],
   export: ["Immissione in rete", "grid_export_w"],
   solar: ["Fotovoltaico", "pv_power_w"],
@@ -16,7 +16,7 @@ const format = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 2 });
 const time = new Intl.DateTimeFormat("it-IT", { timeZone: "Europe/Rome", timeStyle: "short" });
 const maxGap = 25_000;
 
-function summarize(rows, field, sign) {
+export function summarize(rows, field, sign) {
   const points = rows.flatMap(row => {
     const power = row.measurements?.[field];
     return Number.isFinite(power) ? [{ t: Date.parse(row.sample_timestamp), w: Math.max(0, sign * power) }] : [];

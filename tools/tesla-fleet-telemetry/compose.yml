@@ -1,0 +1,10 @@
+services:
+  fleet-telemetry:
+    image: ${TESLA_TELEMETRY_IMAGE:?Set the Tesla Fleet Telemetry image and tag}
+    command: ["/fleet-telemetry", "-config=/etc/fleet-telemetry/config.json"]
+    restart: unless-stopped
+    ports:
+      - "${TESLA_LISTEN_IP:-127.0.0.1}:${TESLA_LISTEN_PORT:-8443}:443"
+    volumes:
+      - "./receiver.preflight.json:/etc/fleet-telemetry/config.json:ro"
+      - "${TESLA_TLS_DIR:?Set the path to the TLS certificate directory}:/etc/certs/server:ro"

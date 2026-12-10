@@ -53,6 +53,7 @@
 .pin[data-active="true"] .pinLabel::before { box-shadow: 0 0 9px var(--accent, #b8ccc3); }
 .pinPower { font-variant-numeric: tabular-nums; font-size: clamp(.85rem, 2.2vw, 1.2rem); }
 .unit, .pinCaption { font-size: .73em; color: var(--accent, #d6e8df); }
+.pinSoc { font-size: .84em; color: #e0efe8; }
 .pin[data-area="solar"] { --x: 32.5%; --y: 15%; }
 .pin[data-area="home"] { --x: 18%; --y: 54.5%; }
 .pin[data-area="grid"] { --x: 84%; --y: 10.5%; }
@@ -64,7 +65,8 @@
 .plant [data-area="home"] { --accent: #a7efba; }
 .plant [data-area="grid"] { --accent: #a3dffd; }
 .plant [data-area="inverter"] { --accent: #ddf5eb; }
-.plant [data-area="battery"], .plant [data-area="tesla"], .plant [data-area="jaecoo"] { --accent: #a8c0b5; }
+.plant [data-area="battery"] { --accent: #e0c3fa; }
+.plant [data-area="tesla"], .plant [data-area="jaecoo"] { --accent: #a8c0b5; }
 .plantNote { color: #bed6ca; font-size: clamp(.72rem, 2vw, .85rem); line-height: 1.5; }
 .import { padding: 18px; border: 1px solid #d5e2d7; background: white; border-radius: 16px; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; }
 .import h2 { font-size: 1rem; margin: 0 0 8px; }

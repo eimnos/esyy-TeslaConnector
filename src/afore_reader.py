@@ -48,6 +48,12 @@ class AforeSnapshot:
     grid_export_w: float
 
 
+@dataclass(frozen=True, slots=True)
+class AforeBattery:
+    soc_pct: int | None
+    power_w: int
+
+
 def parse_signed_int32(high_word: int | float, low_word: int | float) -> int:
     """Decode a signed int32 from 2 Modbus words (high, low)."""
 
@@ -201,6 +207,20 @@ class AforeReader:
             raise TypeError(f"Unexpected register response type: {type(values)}")
 
         return {min_register + idx: float(value) for idx, value in enumerate(values)}
+
+    def read_battery(self) -> AforeBattery:
+        """Read Afore v1.4 SOC and signed battery power from input registers."""
+
+        self.connect()
+        assert self._client is not None
+        values = self._client.read_input_registers(2002, 7)
+        if not isinstance(values, (tuple, list)) or len(values) != 7:
+            raise ValueError("Incomplete Afore battery reading")
+        if any(type(word) is not int or not 0 <= word <= 65535 for word in values):
+            raise ValueError("Invalid Afore battery register")
+        soc_pct = values[0] if values[0] <= 100 else None
+        # The protocol defines positive power as discharge and negative as charge.
+        return AforeBattery(soc_pct, parse_signed_int32(values[5], values[6]))
 
     def read_snapshot(self) -> AforeSnapshot:
         """Read and normalize one inverter snapshot."""

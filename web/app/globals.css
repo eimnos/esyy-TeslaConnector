@@ -87,6 +87,9 @@ body:has([data-energy-shell]) .top-nav {
   display: none;
 }
 
+body:has(.energy-bottom-nav) {
+  --energy-nav-height: calc(62px + env(safe-area-inset-bottom));
+}
 body:has(.energy-bottom-nav) .main-content { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
 @media (display-mode: standalone) {
   body { padding-top: env(safe-area-inset-top); }
@@ -107,9 +110,10 @@ body:has(.energy-bottom-nav) .main-content { padding-bottom: calc(76px + env(saf
 }
 
 @media (max-width: 680px) {
-  .main-content:has([data-energy-dashboard]) {
+  body:has(.energy-bottom-nav) .main-content:has([data-energy-dashboard]) {
     width: 100%;
     margin: 0;
+    padding-bottom: var(--energy-nav-height);
   }
 }
 

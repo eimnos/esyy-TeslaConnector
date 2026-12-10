@@ -135,6 +135,7 @@ function EnergyDashboard({ cloud }) {
           pvCandidate={sample?.mapping?.pv_status === "candidate"} />
       </section>
       <div className={styles.actions}>
+        <Link href="/energy/bilancio">Bilancio</Link>
         <Link href="/ems">Impostazioni EMS <span aria-hidden="true">↗</span></Link>
         {cloud.configured && <button type="button" disabled={cloud.pending} onClick={cloud.signOut}>Esci</button>}
       </div>

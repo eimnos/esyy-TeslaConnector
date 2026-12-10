@@ -63,8 +63,9 @@ export default function PlantFlow({ measurements, current, timestamp, pvCandidat
   const teslaEstimate = showTesla && tesla.measurements?.tesla_charge_power_method === "voltage_current_estimate";
   const teslaActive = Number.isFinite(teslaPower) && teslaPower > 0;
   const teslaObserved = showTesla ? Date.parse(tesla.observed_at) : NaN;
+  const homeObserved = Date.parse(timestamp);
   const subtractTesla = Boolean(current && teslaActive && Number.isFinite(home) && home >= teslaPower &&
-    Math.abs(Date.parse(timestamp) - teslaObserved) <= 30_000);
+    homeObserved >= teslaObserved && homeObserved <= teslaUntil);
   const hasGrid = Number.isFinite(imported) && Number.isFinite(exported);
   const importing = hasGrid && imported > 0 && exported === 0;
   const exporting = hasGrid && exported > 0 && imported === 0;
@@ -94,7 +95,7 @@ export default function PlantFlow({ measurements, current, timestamp, pvCandidat
         <div className={styles.pins} aria-label="Misure elettriche">
           <Pin area="solar" label="Fotovoltaico" value={pv ?? null} active={solarActive} />
           <Pin area="home" label="Casa" value={subtractTesla ? home - teslaPower : home ?? null}
-            caption={subtractTesla ? "Esclusa Tesla" : undefined} active={homeActive} approximate={subtractTesla && teslaEstimate} />
+            caption={subtractTesla ? "Esclusa Tesla" : undefined} active={homeActive} approximate={subtractTesla} />
           <Pin area="grid" label="Rete" value={gridPower} caption={gridLabel} active={gridActive} />
           <Pin area="inverter" label="Inverter" active={solarActive || homeActive || gridActive || batteryActive} />
           <Pin area="battery" label="Batteria" value={batteryPowerKnown ? Math.abs(battery) : null}

@@ -68,6 +68,7 @@
 .choose { background: #e1efdf; color: #173c2d; border: 0; border-radius: 10px; padding: 11px 15px; cursor: pointer; font: inherit; font-weight: 600; }
 .choose:disabled { opacity: .65; cursor: wait; }
 @media (max-width: 680px) {
+  .mobileHeader { padding-top:max(36px, calc(env(safe-area-inset-top) + 24px)); }
   .page { margin: 0; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 0; background: #112b25; color: #f5faf7; }
   .hero { position: relative; width: 100%; padding: 0; border-radius: 0; }
   .scene { width: 100%; border-radius: 0; }
@@ -130,7 +131,6 @@
   .weatherDisc{top:41%}
 }
 @media (display-mode:standalone) and (max-width:680px){
-  .mobileHeader{padding-top:calc(18px + env(safe-area-inset-top))}
   .weatherSky{height:calc(clamp(105px,15svh,155px) + env(safe-area-inset-top) + 28px);}
   .weatherDisc{top:calc(55px + env(safe-area-inset-top))}
 }

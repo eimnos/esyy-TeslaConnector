@@ -104,9 +104,15 @@ export default function EnergyDetails({ area, onClose, sample, tesla, historical
     return () => controller.abort();
   }, [canRead]);
   const measurements = sample?.measurements ?? {};
-  const teslaVisible = tesla?.home_connected === true && Date.parse(tesla.valid_until) > Date.now();
+  const teslaVisible = tesla?.home_connected === true;
+  const lastTesla = tesla?.last_known || !(Date.parse(tesla?.valid_until) > Date.now());
+  const teslaStatus = teslaVisible
+    ? lastTesla ? "Ultimo stato verificato: collegata a casa. La misura può essere cambiata." : "Collegata a casa."
+    : tesla?.connection_state === "disconnected" ? "Ultimo stato verificato: cavo scollegato."
+    : tesla?.connection_state === "away" ? "Ultimo stato verificato: fuori casa."
+    : "Stato del cavo non verificato.";
   const teslaMeasurements = teslaVisible ? tesla.measurements : null;
-  const observed = Date.parse(area === "tesla" ? teslaVisible && tesla.observed_at : sample?.sample_timestamp);
+  const observed = Date.parse(area === "tesla" ? tesla?.observed_at : sample?.sample_timestamp);
   const charge = area === "battery" ? measurements.battery_soc_pct : teslaMeasurements?.tesla_soc_pct;
 
   return <dialog ref={dialog} className={styles.details} onClose={onClose} aria-labelledby="energy-details-title"
@@ -137,9 +143,7 @@ export default function EnergyDetails({ area, onClose, sample, tesla, historical
           : reading.error ? <p role="alert">Storico non disponibile.</p>
           : keys.map(key => <DailySection key={key} seriesKey={key} rows={reading.rows} />)}
       </div>}
-      {area === "tesla" && <p className={styles.detailFootnote}>{teslaVisible
-        ? "Collegata a casa · storico giornaliero non disponibile."
-        : "Stato del cavo non verificato. Potenza e carica compaiono quando la Tesla conferma di essere a casa e collegata."}</p>}
+      {area === "tesla" && <p className={styles.detailFootnote}>{teslaStatus}</p>}
       {reading?.rows?.length > 0 && <p className={styles.detailFootnote}>Energia e potenza media calcolate sugli intervalli campionati fino a 25 secondi.</p>}
     </div>
   </dialog>;

@@ -113,7 +113,9 @@ export default function EnergyDetails({ area, onClose, sample, tesla, historical
     : "Stato del cavo non verificato.";
   const teslaMeasurements = teslaVisible ? tesla.measurements : null;
   const observed = Date.parse(area === "tesla" ? tesla?.observed_at : sample?.sample_timestamp);
-  const charge = area === "battery" ? measurements.battery_soc_pct : teslaMeasurements?.tesla_soc_pct;
+  const teslaSoc = teslaMeasurements?.tesla_soc_pct;
+  const charge = area === "battery" ? measurements.battery_soc_pct
+    : Number.isFinite(teslaSoc) ? Math.round(teslaSoc) : null;
 
   return <dialog ref={dialog} className={styles.details} onClose={onClose} aria-labelledby="energy-details-title"
     style={{ "--detail-accent": color }}>

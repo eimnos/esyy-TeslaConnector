@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import styles from "./energy.module.css";
 import { useEnergyCloud } from "./use-energy-cloud";
@@ -53,12 +53,35 @@ export default function EnergyPage() {
 
 function EnergyDashboard({ cloud }) {
   const [snapshot, setSnapshot] = useState(null);
+  const [weather, setWeather] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const remote = cloud.reading?.sample;
   const sample = remote ?? snapshot;
   const measurements = sample?.measurements ?? {};
   const stale = remote && Date.now() - Date.parse(remote.sample_timestamp) > 30000;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    async function refreshWeather() {
+      if (document.visibilityState === "hidden") return;
+      try {
+        const response = await fetch("/api/energy-weather", { signal: controller.signal });
+        const conditions = response.ok ? await response.json() : null;
+        if (!controller.signal.aborted) setWeather(conditions);
+      } catch {
+        if (!controller.signal.aborted) setWeather(null);
+      }
+    }
+    refreshWeather();
+    const timer = setInterval(refreshWeather, 15 * 60 * 1000);
+    document.addEventListener("visibilitychange", refreshWeather);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshWeather);
+    };
+  }, []);
 
   async function importSample(event) {
     const input = event.currentTarget;
@@ -102,7 +125,7 @@ function EnergyDashboard({ cloud }) {
             ? <>Ultima misura <time dateTime={sample.sample_timestamp}>{timestampFormat.format(new Date(sample.sample_timestamp))}</time> · ora italiana</>
             : "Le misure compaiono quando arriva un campione."}
         </p>
-        <PlantFlow measurements={measurements} current={remote && !stale}
+        <PlantFlow measurements={measurements} current={remote && !stale} weather={weather}
           pvCandidate={sample?.mapping?.pv_status === "candidate"} />
       </section>
       <section className={styles.import}>

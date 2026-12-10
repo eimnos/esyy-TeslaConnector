@@ -198,3 +198,12 @@ export async function readTeslaOdometer() {
   if (error) throw error;
   return data.map(row => row.sample);
 }
+
+export async function readTeslaChargeHistory() {
+  if (!client) return [];
+  const { data, error } = await client.from("afore_telemetry_samples").select("sample")
+    .eq("site_id", siteId).eq("source", "tesla_charge_history")
+    .order("sample_timestamp", { ascending: false }).limit(900);
+  if (error) throw error;
+  return data.map(row => row.sample);
+}

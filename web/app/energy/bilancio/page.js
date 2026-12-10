@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { readLedgerSeed, readTeslaOdometer, useEnergyCloud } from "../use-energy-cloud";
+import { readLedgerSeed, readTeslaChargeHistory, readTeslaOdometer, useEnergyCloud } from "../use-energy-cloud";
 import EnergyNav from "../energy-nav";
 import styles from "./bilancio.module.css";
 
@@ -73,6 +73,7 @@ function Ledger({storageKey,cloudEnabled}) {
   const [tab,setTab] = useState(0);
   const [notice,setNotice] = useState("");
   const [odometer, setOdometer] = useState([]);
+  const [teslaSessions,setTeslaSessions] = useState([]);
   const touch=useRef(null);
   useEffect(()=>{
     try { setData(JSON.parse(localStorage.getItem(storageKey)) ?? {months:{},params:defaults,rates:{},sessions:[],places:{casa:"home",lidl:"free"},headings:[]}); }
@@ -87,6 +88,10 @@ function Ledger({storageKey,cloudEnabled}) {
       setData(current=>current && ({...current,headings:current.headings.length?current.headings:raw.headings,
         months:{...imported,...current.months},params:{...defaults,...raw.parameters,...Object.fromEntries(Object.entries(current.params).filter(([,v])=>v!==null))}}));
     }).catch(()=>{if(active)setNotice("Storico online momentaneamente indisponibile.");});
+    readTeslaChargeHistory().then(rows => {
+      if (active) setTeslaSessions(rows.filter(row => typeof row?.id === "string" &&
+        typeof row.date === "string" && typeof row.place === "string" && present(row.kwh)));
+    }).catch(() => { if (active) setTeslaSessions(null); });
     readTeslaOdometer().then(rows => {
       if (active) setOdometer(rows.filter(row => present(row?.odometer_km) &&
         Number.isFinite(Date.parse(row.sample_timestamp))));
@@ -113,7 +118,9 @@ function Ledger({storageKey,cloudEnabled}) {
   const series=Object.keys(data.months).sort().slice(-12).map(date=>({date,value:balance(data.months[date],effectiveParams(data,date))?.savings}));
   const scale=Math.max(1,...series.map(item=>Math.abs(item.value ?? 0)));
   const missing=[!present(monthData.bill)&&"Importo bolletta",!present(monthData.gse)&&"Ricavo GSE"].filter(Boolean);
-  const allCharges=data.sessions.filter(session=>session.date.slice(0,7)===month);
+  const charges = new Map((teslaSessions ?? []).map(session => [session.id, session]));
+  for (const session of data.sessions) charges.set(session.id, session);
+  const allCharges = [...charges.values()].filter(session => session.date.slice(0,7) === month);
   const toReview=allCharges.filter(session=>price(session,data)===null);
   const reviewed=allCharges.filter(session=>price(session,data)!==null);
   const chargingTotal=reviewed.length ? reviewed.reduce((sum,s)=>sum+price(s,data),0):null;
@@ -200,8 +207,9 @@ function Ledger({storageKey,cloudEnabled}) {
         <div className={styles.card}><h2>Ricariche</h2><p>{present(monthData.ev)?`Storico del foglio: ${number.format(monthData.ev)} kWh di ricarica${present(monthData.suc)?`, ${number.format(monthData.suc)} kWh Supercharger`:""}.`:""} Le singole sessioni sono mostrate a parte.</p>
           <label>Importa sessioni JSON<input type="file" accept=".json,application/json" onChange={importCharges}/></label>
           <p>Formato: array con id, date (AAAA-MM-GG), place, kwh e costo opzionale in cost.</p>
+          {teslaSessions === null && <p>Storico Tesla momentaneamente indisponibile.</p>}
           {allCharges.length===0&&<p>Nessuna sessione per questo mese.</p>}
-          {[...toReview,...reviewed].map(s=><form key={s.id} className={styles.session} onSubmit={e=>{e.preventDefault();const cost=readNumber(e.currentTarget,"cost"); save({...data,sessions:data.sessions.map(item=>item.id===s.id?{...item,cost}:item)});}}>
+          {[...toReview,...reviewed].map(s=><form key={s.id} className={styles.session} onSubmit={e=>{e.preventDefault();const cost=readNumber(e.currentTarget,"cost"); save({...data,sessions:[...data.sessions.filter(item=>item.id!==s.id),{...s,cost}]});}}>
             <span>{s.date} · {s.place} · {number.format(s.kwh)} kWh · {price(s,data)===null?"Costo da inserire":money(price(s,data))}</span>
             <label>Costo effettivo (€)<input name="cost" type="number" step=".01" min="0" defaultValue={s.cost??""}/></label><button>Salva costo</button>
           </form>)}

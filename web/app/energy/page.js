@@ -5,6 +5,8 @@ import styles from "./energy.module.css";
 import { useEnergyCloud } from "./use-energy-cloud";
 import PlantFlow from "./plant-flow";
 import EnergyDetails from "./energy-details";
+import EnergyCharts from "./energy-charts";
+import Link from "next/link";
 import EnergyNav from "./energy-nav";
 
 const powerFields = ["pv_power_w", "load_power_w", "grid_import_w", "grid_export_w"];
@@ -29,7 +31,7 @@ function readSample(raw) {
   return data;
 }
 
-export default function EnergyPage() {
+export default function EnergyPage({ charts = false }) {
   const cloud = useEnergyCloud();
   const allowed = cloud.reading?.state === "ready" || cloud.reading?.state === "empty";
   if (cloud.configured && (!cloud.session || !allowed)) {
@@ -51,6 +53,7 @@ export default function EnergyPage() {
       </div>
     );
   }
+  if (charts) return <EnergyCharts />;
   return <EnergyDashboard key={cloud.session?.user?.id ?? "local"} cloud={cloud} />;
 }
 
@@ -135,7 +138,7 @@ function EnergyDashboard({ cloud }) {
           pvCandidate={sample?.mapping?.pv_status === "candidate"} />
       </section>
       <div className={styles.actions}>
-        {cloud.session && <button type="button" onClick={() => setDetail("grid")}>Grafici</button>}
+        {cloud.session && <Link href="/energy/grafici">Grafici</Link>}
         {cloud.configured && <button type="button" disabled={cloud.pending} onClick={cloud.signOut}>Esci</button>}
       </div>
       {detail && <EnergyDetails area={detail} onClose={() => setDetail(null)} />}

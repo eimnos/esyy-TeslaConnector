@@ -1,0 +1,33 @@
+.page { max-width: 1000px; margin: 32px auto; display: grid; gap: 16px; }
+.intro { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+.intro p { margin: 0 0 6px; color: #397454; font: 600 .78rem var(--font-mono); letter-spacing: .14em; }
+.intro h1 { margin: 0; font-size: clamp(2rem, 5vw, 3.75rem); line-height: 1.08; letter-spacing: -.05em; }
+.intro a { font-size: .9rem; color: #25553e; padding: 8px 0; text-underline-offset: 4px; }
+.hero { background: #12392d; color: #fff; padding: clamp(20px, 5vw, 44px); border-radius: 24px; }
+.status { width: fit-content; color: #d7ffe2; background: #28523f; border-radius: 999px; padding: 6px 12px; font-size: .86rem; }
+.hero h2 { margin: 28px 0 4px; font-size: 1rem; font-weight: 500; color: #e4eee6; }
+.production { margin: 0; font: 600 clamp(2.8rem, 10vw, 6rem)/1.02 var(--font-display); letter-spacing: -.06em; overflow-wrap: anywhere; }
+.production span { font-size: .52em; color: #b6e4a6; }
+.context { color: #deeee4; margin: 10px 0 0; font-size: .9rem; }
+.metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.card, .import { padding: 18px; border: 1px solid #d5e2d7; background: white; border-radius: 16px; }
+.card h2, .import h2 { font-size: 1rem; margin: 0 0 8px; }
+.value { margin: 0; font: 600 clamp(1.6rem, 4vw, 2.4rem) var(--font-display); overflow-wrap: anywhere; }
+.value span { font-size: .65em; color: #416350; }
+.caption, .import p { margin: 5px 0 0; font-size: .86rem; color: #476254; }
+.import { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; }
+.choose { background: #e1efdf; color: #173c2d; border: 0; border-radius: 10px; padding: 11px 15px; cursor: pointer; font: inherit; font-weight: 600; }
+.choose:disabled { opacity: .65; cursor: wait; }
+.file { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.import:focus-within .choose { outline: 2px solid #176345; outline-offset: 3px; }
+.import .error { grid-column: 1 / -1; color: #a72626; }
+@media (max-width: 540px) {
+  .page { margin-top: 20px; }
+  .intro { align-items: flex-start; flex-direction: column; gap: 0; }
+  .metrics { grid-template-columns: 1fr; gap: 8px; }
+  .card { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 12px; padding: 12px 16px; }
+  .card h2 { margin: 0; }
+  .card .caption { grid-column: 1 / -1; margin: 0; }
+  .import { grid-template-columns: 1fr; }
+  .choose { justify-self: start; }
+}

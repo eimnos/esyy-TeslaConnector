@@ -29,9 +29,11 @@ export default function RootLayout({ children }) {
             <span>Esyy Tesla Connector</span>
           </div>
           <nav className="nav-links">
+            <Link href="/energy">Energia</Link>
             <Link href="/dashboard">Dashboard</Link>
             <Link href="/history">History</Link>
             <Link href="/afore-candidates">Afore Candidates</Link>
+            <Link href="/ems">EMS · sola lettura</Link>
           </nav>
         </header>
         <main className="main-content">{children}</main>

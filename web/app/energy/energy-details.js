@@ -139,7 +139,7 @@ export default function EnergyDetails({ area, onClose, sample, tesla, historical
       </div>}
       {area === "tesla" && <p className={styles.detailFootnote}>{teslaVisible
         ? "Collegata a casa · storico giornaliero non disponibile."
-        : "La potenza e la carica compaiono quando la Tesla è a casa ed è collegata."}</p>}
+        : "Stato del cavo non verificato. Potenza e carica compaiono quando la Tesla conferma di essere a casa e collegata."}</p>}
       {reading?.rows?.length > 0 && <p className={styles.detailFootnote}>Energia e potenza media calcolate sugli intervalli campionati fino a 25 secondi.</p>}
     </div>
   </dialog>;

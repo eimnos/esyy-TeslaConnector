@@ -138,3 +138,23 @@ export function useEnergyCloud() {
     signIn: () => changeSession(true), signOut: () => changeSession(false)
   };
 }
+export async function readEnergyDay(signal) {
+  const end = new Date();
+  const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Rome", dateStyle: "short" });
+  const start = new Date(end.getTime() - 26 * 3600000);
+  const rows = [];
+  let cursor = start.toISOString();
+  while (!signal.aborted) {
+    const { data, error } = await client.from("afore_telemetry_samples")
+      .select("sample_timestamp,sample->measurements")
+      .eq("site_id", siteId).eq("source", "afore_solarman_v5")
+      .gt("sample_timestamp", cursor).lte("sample_timestamp", end.toISOString())
+      .order("sample_timestamp").limit(750).abortSignal(signal);
+    if (error) throw error;
+    if (!data.length) break;
+    rows.push(...data.filter(row => day.format(new Date(row.sample_timestamp)) === day.format(end)));
+    cursor = data.at(-1).sample_timestamp;
+    if (data.length < 750) break;
+  }
+  return rows;
+}

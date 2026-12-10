@@ -21,7 +21,7 @@ const topology = {
   grid: { path: "M 840 167 V 245 Q 840 268 817 268 H 581 Q 560 268 560 289 V 581 Q 560 605 536 605 H 510" },
   home: { path: "M 490 620 H 200 Q 180 620 180 640 V 661" },
   battery: { path: "M 510 620 H 808 Q 829 620 829 641 V 661" },
-  climate: { path: "M 180 661 V 686 Q 180 705 160 705 H 138 Q 118 705 118 726 V 842" },
+  climate: { path: "M 180 661 V 686 Q 180 705 160 705 H 138 Q 118 705 118 726 V 794" },
   charging: { path: "M 180 661 Q 180 675 195 675 H 378" },
   jaecoo: { path: "M 378 675 Q 398 675 398 696 V 730", endpoint: [398, 730] },
   tesla: { path: "M 378 675 H 629 Q 650 675 650 696 V 730", endpoint: [650, 730] }
@@ -40,10 +40,11 @@ function Flow({ area, active = false, reverse = false, connected = false }) {
   );
 }
 
-function Pin({ area, label, value, active = false, caption, soc, approximate = false }) {
+function Pin({ area, label, value, active = false, caption, soc, approximate = false, onSelect }) {
   const hasSoc = Number.isFinite(soc) && soc >= 0 && soc <= 100;
+  const Tag = onSelect ? "button" : "div";
   return (
-    <div className={styles.pin} data-area={area} data-active={active}
+    <Tag {...(onSelect && { type: "button", onClick: () => onSelect(area) })} className={styles.pin} data-area={area} data-active={active}
       style={hasSoc ? { "--soc": `${soc}%` } : undefined}>
       <span className={styles.pinLabel}>{label}</span>
       {value !== undefined && (
@@ -55,11 +56,11 @@ function Pin({ area, label, value, active = false, caption, soc, approximate = f
       )}
       {caption && <span className={styles.pinCaption}>{caption}</span>}
       {hasSoc && <span className={styles.pinSoc}>SOC {soc}%</span>}
-    </div>
+    </Tag>
   );
 }
 
-export default function PlantFlow({ measurements, current, timestamp, pvCandidate, weather, tesla }) {
+export default function PlantFlow({ measurements, current, timestamp, pvCandidate, weather, tesla, onSelect }) {
   const { pv_power_w: pv, load_power_w: home, grid_import_w: imported, grid_export_w: exported } = measurements;
   const battery = measurements.battery_power_w;
   const batterySoc = measurements.battery_soc_pct;
@@ -122,20 +123,26 @@ export default function PlantFlow({ measurements, current, timestamp, pvCandidat
             <Flow area="grid" active={gridActive} reverse={exporting} />
           </svg>
           <div className={styles.pins} aria-label="Misure elettriche">
-            <Pin area="solar" label="Fotovoltaico" value={pv ?? null} active={solarActive} />
-            <Pin area="home" label="Casa" value={displayHome}
+            <Pin onSelect={onSelect} area="solar" label="Fotovoltaico" value={pv ?? null} active={solarActive} />
+            <Pin onSelect={onSelect} area="home" label="Casa" value={displayHome}
               caption={houseCaption} active={homeActive} approximate={subtractTesla} />
-            <Pin area="grid" label="Rete" value={gridPower} caption={gridLabel} active={gridActive} />
+            <Pin onSelect={onSelect} area="grid" label="Rete" value={gridPower} caption={gridLabel} active={gridActive} />
             <Pin area="inverter" label="Inverter" active={solarActive || homeActive || gridActive || batteryActive} />
-            <Pin area="battery" label="Batteria" value={batteryPowerKnown ? Math.abs(battery) : null}
+            <Pin onSelect={onSelect} area="battery" label="Batteria" value={batteryPowerKnown ? Math.abs(battery) : null}
               soc={batterySoc} caption={batteryCaption} active={batteryActive} />
-            <Pin area="tesla" label="Tesla" value={showTesla ? teslaPower ?? null : undefined}
+            <Pin onSelect={onSelect} area="tesla" label="Tesla" value={showTesla ? teslaPower ?? null : undefined}
               soc={showTesla ? tesla.measurements?.tesla_soc_pct : undefined} active={teslaActive} approximate={teslaEstimate}
               caption={showTesla && <>
                 {teslaActive ? "In ricarica" : "Collegata"}
                 {Number.isFinite(teslaObserved) && <> · <time dateTime={tesla.observed_at}>{clockFormat.format(teslaObserved)}</time></>}
               </>} />
-            <Pin area="climate" label="Clima" value={climateKnown ? climatePower : null}
+            <svg className={styles.climateUnit} viewBox="0 0 52 38" aria-hidden="true">
+              <rect x="1" y="1" width="50" height="36" rx="5" fill="#cadbe0" stroke="#284151" strokeWidth="2" />
+              <circle cx="18" cy="19" r="11" fill="#314952" />
+              <path d="M18 10Q25 12 20 18Q28 19 23 25Q20 28 17 21Q12 27 9 21Q8 16 16 17Z" fill="#99cbdc" />
+              <path d="M34 14h10m-10 5h10m-10 5h10" stroke="#314952" strokeWidth="2" />
+            </svg>
+            <Pin onSelect={onSelect} area="climate" label="Clima" value={climateKnown ? climatePower : null}
               caption={climateKnown ? undefined : "In attesa Shelly"} active={climateActive} />
             <Pin area="jaecoo" label="Jaecoo 7" />
           </div>

@@ -1,4 +1,6 @@
-.page { max-width: 1080px; margin: clamp(20px, 5vw, 52px) auto; display: grid; gap: 16px; }
+.page { max-width: 1080px; margin: clamp(20px, 5vw, 52px) auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 16px; }
+.page > :is(.hero, .import, .error) { grid-column: 1 / -1; }
+.page > .actions { grid-column: 2; grid-row: 1; align-self: end; }
 .signIn { max-width: 420px; margin: clamp(24px, 12vh, 105px) auto; background: white; border: 1px solid #d5e2d7; border-radius: 20px; padding: 28px; }
 .signIn h1 { margin: 8px 0 12px; }
 .brand { color: #397454; font: 600 .78rem var(--font-mono); letter-spacing: .14em; }
@@ -9,6 +11,7 @@
 .actions a, .actions button { font: 600 .86rem var(--font-display); color: #25553e; border: 1px solid #c9dacf; border-radius: 999px; background: #f9fcf8; padding: 7px 12px; text-decoration: none; }
 .actions button { cursor: pointer; }
 .actions button:disabled { opacity: .6; }
+.mobileHeader { display: none; }
 .hero { background: #112b25; color: #f5faf7; padding: clamp(14px, 3vw, 26px); border-radius: 24px; width: min(100%, 700px); justify-self: center; }
 .heroHeader { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .heroHeader h2 { margin: 0; font-size: clamp(1.3rem, 3vw, 1.85rem); letter-spacing: -.035em; }
@@ -79,11 +82,26 @@
 .file { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .import:focus-within .choose { outline: 2px solid #176345; outline-offset: 3px; }
 .error, .import .error { grid-column: 1 / -1; color: #a72626; }
-@media (max-width: 540px) {
-  .intro { align-items: flex-start; flex-direction: column; gap: 9px; }
-  .scene { border-radius: 12px; }
+@media (max-width: 680px) {
+  .page { margin: 0; min-height: 100svh; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 0; background: #112b25; color: #f5faf7; }
+  .intro, .context, .import > div { display: none; }
+  .hero { position: relative; width: 100%; padding: 0; border-radius: 0; }
+  .heroHeader { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .mobileHeader { position: absolute; z-index: 1; inset: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px 18px; background: linear-gradient(#071c20df, #071c2078 62%, transparent); }
+  .mobileHeader h1 { display: flex; align-items: center; gap: 7px; margin: 0; font-size: clamp(.95rem, 4vw, 1.3rem); white-space: nowrap; }
+  .mobileHeader time { color: #f1f8f6; font: 500 .67rem var(--font-mono); text-align: right; white-space: nowrap; }
+  .mobileHeader time[data-stale="true"] { color: #ffda92; }
+  .energyLogo { display: grid; place-items: center; width: 1.55rem; aspect-ratio: 1; border-radius: 50%; background: #a7efba; }
+  .energyLogo::before { content: ""; width: 58%; height: 65%; background: #143b30; clip-path: polygon(57% 0, 10% 56%, 45% 56%, 37% 100%, 92% 38%, 58% 38%); }
+  .plant { margin: 0; gap: 6px; }
+  .scene { width: 100%; border-radius: 0; }
+  .weatherNote, .plantNote { padding-inline: 12px; }
   .pin { padding: 3px 4px; gap: 1px; border-radius: 6px; }
+  .pin[data-area="grid"] { --y: 12%; }
   .pinLabel::before { width: .32rem; height: .32rem; }
-  .import { grid-template-columns: 1fr; }
+  .page > .actions { grid-area: auto; padding: 12px 12px 0; }
+  .import { grid-template-columns: 1fr; padding: 0 12px 12px; border: 0; background: transparent; }
   .choose { justify-self: start; }
+  .actions a, .actions button, .import .choose { padding: 8px 0; border: 0; border-radius: 0; background: transparent; color: #dcf4e8; text-decoration: underline; text-underline-offset: .2em; }
+  .page .error { color: #ffc9c2; padding-inline: 12px; }
 }

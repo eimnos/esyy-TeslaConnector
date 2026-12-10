@@ -10,6 +10,9 @@ const powerFields = ["pv_power_w", "load_power_w", "grid_import_w", "grid_export
 const timestampFormat = new Intl.DateTimeFormat("it-IT", {
   dateStyle: "medium", timeStyle: "medium", timeZone: "Europe/Rome"
 });
+const mobileTimestampFormat = new Intl.DateTimeFormat("it-IT", {
+  dateStyle: "short", timeStyle: "medium", timeZone: "Europe/Rome"
+});
 
 function readSample(raw) {
   const data = JSON.parse(raw);
@@ -101,19 +104,21 @@ function EnergyDashboard({ cloud }) {
   }
 
   return (
-    <div className={styles.page} lang="it" data-energy-shell>
+    <div className={styles.page} lang="it" data-energy-shell data-energy-dashboard>
       <header className={styles.intro}>
         <div>
           <p>ESYY ENERGY</p>
           <h1>Energia di casa</h1>
         </div>
-        <div className={styles.actions}>
-          <Link href="/ems">Impostazioni EMS <span aria-hidden="true">↗</span></Link>
-          {cloud.configured && <button type="button" disabled={cloud.pending} onClick={cloud.signOut}>Esci</button>}
-        </div>
       </header>
       {cloud.authError && <p className={styles.error} role="alert">{cloud.authError}</p>}
       <section className={styles.hero} aria-labelledby="plant-heading">
+        <header className={styles.mobileHeader}>
+          <h1><span className={styles.energyLogo} aria-hidden="true" />ESYY Energy</h1>
+          {sample && <time dateTime={sample.sample_timestamp} data-stale={Boolean(stale)}>
+            {mobileTimestampFormat.format(new Date(sample.sample_timestamp))}
+          </time>}
+        </header>
         <div className={styles.heroHeader}>
           <h2 id="plant-heading">Flusso dell’energia</h2>
           <div className={styles.status} aria-live="polite" data-stale={Boolean(stale)}>
@@ -128,12 +133,16 @@ function EnergyDashboard({ cloud }) {
         <PlantFlow measurements={measurements} current={remote && !stale} weather={weather}
           pvCandidate={sample?.mapping?.pv_status === "candidate"} />
       </section>
+      <div className={styles.actions}>
+        <Link href="/ems">Impostazioni EMS <span aria-hidden="true">↗</span></Link>
+        {cloud.configured && <button type="button" disabled={cloud.pending} onClick={cloud.signOut}>Esci</button>}
+      </div>
       <section className={styles.import}>
         <div>
           <h2>Apri una lettura Afore</h2>
           <p>Seleziona il file `afore_latest.json` generato sul mini PC. Il file resta nel browser.</p>
         </div>
-        <label className={styles.choose} htmlFor="energy-file">{busy ? "Importazione…" : "Scegli file JSON"}</label>
+        <label className={styles.choose} htmlFor="energy-file">{busy ? "Importazione…" : "Apri file Afore"}</label>
         <input id="energy-file" className={styles.file} type="file" accept=".json,application/json" disabled={busy} onChange={importSample} />
         {error && <p className={styles.error} role="alert">{error}</p>}
       </section>

@@ -96,6 +96,13 @@ body:has([data-energy-shell]) .top-nav {
   margin: 1rem auto 2rem;
 }
 
+@media (max-width: 680px) {
+  .main-content:has([data-energy-dashboard]) {
+    width: 100%;
+    margin: 0;
+  }
+}
+
 .page-grid {
   display: grid;
   gap: 1rem;

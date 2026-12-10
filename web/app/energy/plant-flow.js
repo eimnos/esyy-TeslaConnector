@@ -1,3 +1,4 @@
+import Image from "next/image";
 import styles from "./energy.module.css";
 
 const powerFormat = new Intl.NumberFormat("it-IT", {
@@ -10,22 +11,21 @@ function Power({ value }) {
   return <>{powerFormat.format(value / 1000)} <span className={styles.unit}>kW</span></>;
 }
 
-function Node({ area, title, caption, value }) {
+function Reading({ area, title, caption, value, direction }) {
   return (
-    <article className={styles.flowNode} data-area={area}>
-      <span className={styles.nodeSymbol} aria-hidden="true" />
-      <h3>{title}</h3>
+    <article className={styles.reading} data-area={area}>
+      <div className={styles.readingTitle}>
+        <span className={styles.readingDot} aria-hidden="true" />
+        <h3>{title}</h3>
+      </div>
       <p className={styles.nodePower}><Power value={value} /></p>
-      <p className={styles.nodeCaption}>{caption}</p>
+      <p className={styles.nodeCaption} data-direction={direction}>{caption}</p>
     </article>
   );
 }
 
-function Connector({ area, direction, current }) {
-  return <div className={styles.connector} data-area={area} data-direction={direction}
-    data-current={Boolean(current && direction !== "idle")} aria-hidden="true">
-    <span />
-  </div>;
+function Pin({ area, label, active = false }) {
+  return <span className={styles.pin} data-area={area} data-active={active}>{label}</span>;
 }
 
 export default function PlantFlow({ measurements, current, pvCandidate }) {
@@ -40,17 +40,29 @@ export default function PlantFlow({ measurements, current, pvCandidate }) {
 
   return (
     <div className={styles.plant} aria-label="Schema dell’impianto">
-      <Node area="solar" title="Fotovoltaico" value={pv}
-        caption={pvCandidate ? "Produzione da validare" : "Produzione"} />
-      <Node area="grid" title="Rete elettrica" caption={gridLabel} value={gridPower} />
-      <Connector area="solar" direction={pv > 0 ? "down" : "idle"} current={current} />
-      <Connector area="grid" direction={importing ? "down" : exporting ? "up" : "idle"} current={current} />
-      <div className={styles.inverter}>
-        <span className={styles.inverterMark} aria-hidden="true">∿</span>
-        <div><h3>Inverter Afore</h3><p>AF6K-SLP</p></div>
+      <figure className={styles.scene}>
+        <Image src="/energy-home.webp" alt="Casa con pannelli solari, batteria domestica, Tesla alla colonnina e traliccio della rete elettrica"
+          fill priority unoptimized sizes="(max-width: 700px) 94vw, 940px" />
+        <div className={styles.pins} aria-hidden="true">
+          <Pin area="solar" label="Pannelli" active={Boolean(current && pv > 0)} />
+          <Pin area="home" label="Casa" active={Boolean(current && home > 0)} />
+          <Pin area="grid" label={importing ? "↓ Rete" : exporting ? "↑ Rete" : "Rete"}
+            active={Boolean(current && (importing || exporting))} />
+          <Pin area="battery" label="Batteria" />
+          <Pin area="tesla" label="Tesla" />
+        </div>
+      </figure>
+      <div className={styles.readings} aria-label="Misure elettriche">
+        <Reading area="solar" title="Fotovoltaico" value={pv}
+          caption={pvCandidate ? "Produzione da validare" : "Produzione"} />
+        <Reading area="home" title="Casa" value={home} caption="Consumo" />
+        <Reading area="grid" title="Rete elettrica" value={gridPower} caption={gridLabel}
+          direction={importing ? "import" : exporting ? "export" : "idle"} />
       </div>
-      <Connector area="home" direction={home > 0 ? "down" : "idle"} current={current} />
-      <Node area="home" title="Casa" caption="Consumo" value={home} />
+      <div className={styles.devices} aria-label="Dispositivi dell’impianto">
+        <div data-area="battery"><span className={styles.readingDot} aria-hidden="true" /><strong>Batteria</strong><span>Misura live non collegata</span></div>
+        <div data-area="tesla"><span className={styles.readingDot} aria-hidden="true" /><strong>Tesla</strong><span>Telemetria non collegata</span></div>
+      </div>
     </div>
   );
 }

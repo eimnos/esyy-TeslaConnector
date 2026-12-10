@@ -83,6 +83,10 @@ body {
   border-radius: 8px;
 }
 
+body:has([data-energy-shell]) .top-nav {
+  display: none;
+}
+
 .nav-links a:hover {
   background: #eef5ef;
 }

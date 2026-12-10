@@ -38,7 +38,7 @@ export default function EnergyPage() {
       else message = "Verifica dell’accesso all’impianto…";
     }
     return (
-      <div className={styles.signIn} lang="it">
+      <div className={styles.signIn} lang="it" data-energy-shell>
         <p className={styles.brand}>ESYY ENERGY</p>
         <h1>Accedi a ESYY Energy</h1>
         <p role="status">{message}</p>
@@ -78,23 +78,18 @@ function EnergyDashboard({ cloud }) {
   }
 
   return (
-    <div className={styles.page} lang="it">
+    <div className={styles.page} lang="it" data-energy-shell>
       <header className={styles.intro}>
         <div>
           <p>ESYY ENERGY</p>
           <h1>Energia di casa</h1>
         </div>
-        <Link href="/ems">Impostazioni EMS <span aria-hidden="true">↗</span></Link>
-      </header>
-      {cloud.configured && <section className={styles.import} aria-label="Accesso alla telemetria">
-        <div>
-          <h2>Telemetria privata</h2>
-          <p>{remote ? "La pagina controlla ogni 5 secondi se è arrivata una nuova misura." : "In attesa del primo campione."}</p>
-          {cloud.authError && <p className={styles.error} role="alert">{cloud.authError}</p>}
+        <div className={styles.actions}>
+          <Link href="/ems">Impostazioni EMS <span aria-hidden="true">↗</span></Link>
+          {cloud.configured && <button type="button" disabled={cloud.pending} onClick={cloud.signOut}>Esci</button>}
         </div>
-        {cloud.ready && <button type="button" className={styles.choose} disabled={cloud.pending}
-          onClick={cloud.session ? cloud.signOut : cloud.signIn}>{cloud.session ? "Esci" : "Accedi con Google"}</button>}
-      </section>}
+      </header>
+      {cloud.authError && <p className={styles.error} role="alert">{cloud.authError}</p>}
       <section className={styles.hero} aria-labelledby="plant-heading">
         <div className={styles.heroHeader}>
           <h2 id="plant-heading">Flusso dell’energia</h2>

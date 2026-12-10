@@ -159,10 +159,10 @@
   .weatherDisc{top:41%}
 }
 @media (display-mode:standalone) and (max-width:680px){
-  .mobileHeader{padding-top:calc(10px + env(safe-area-inset-top))}
+  .mobileHeader{padding-top:calc(18px + env(safe-area-inset-top))}
   .plant{row-gap:0}
-  .weatherSky{height:calc(clamp(105px,15svh,155px) + env(safe-area-inset-top));}
-  .weatherDisc{top:calc(39px + env(safe-area-inset-top))}
+  .weatherSky{height:calc(clamp(105px,15svh,155px) + env(safe-area-inset-top) + 8px);}
+  .weatherDisc{top:calc(47px + env(safe-area-inset-top))}
   .weatherNote{padding-top:6px}
 }
 

@@ -80,40 +80,43 @@ export default function PlantFlow({ measurements, current, timestamp, pvCandidat
 
   return (
     <figure className={styles.plant} aria-label="Schema dell’impianto" data-phase={weather?.phase} data-weather={weather?.scene}>
-      <div className={styles.weatherSky} aria-hidden="true">
-        <span className={styles.weatherDisc} />
-        <span className={styles.cloud} /><span className={styles.cloud} /><span className={styles.cloud} />
-        <span className={styles.fogBanks} />
-        {precipitation.map(([x,y])=><span key={x} className={styles.precipitation} style={{"--x":`${x}%`,"--y":`${y}%`}} />)}
-      </div>
-      <div className={styles.scene} data-phase={weather?.phase} data-weather={weather?.scene}>
-        <Image src="/energy-home-portrait.webp" alt="Impianto visto dall’alto, casa con pannelli, rete e due auto parallele sul vialetto"
-          fill priority unoptimized sizes="(max-width: 680px) 94vw, 600px" />
-        <div className={styles.weatherLayer} aria-hidden="true" />
-        <svg className={styles.flowOverlay} viewBox="0 0 1000 1250" aria-hidden="true">
-          <Flow area="battery" active={batteryActive} reverse={battery > 0} />
-          <Flow area="charging" active={teslaActive} />
-          <Flow area="tesla" active={teslaActive} />
-          <Flow area="jaecoo" />
-          <Flow area="solar" active={solarActive} />
-          <Flow area="home" active={homeActive} />
-          <Flow area="grid" active={gridActive} reverse={exporting} />
-        </svg>
-        <div className={styles.pins} aria-label="Misure elettriche">
-          <Pin area="solar" label="Fotovoltaico" value={pv ?? null} active={solarActive} />
-          <Pin area="home" label="Casa" value={subtractTesla ? home - teslaPower : home ?? null}
-            caption={subtractTesla ? "Esclusa Tesla" : undefined} active={homeActive} approximate={subtractTesla} />
-          <Pin area="grid" label="Rete" value={gridPower} caption={gridLabel} active={gridActive} />
-          <Pin area="inverter" label="Inverter" active={solarActive || homeActive || gridActive || batteryActive} />
-          <Pin area="battery" label="Batteria" value={batteryPowerKnown ? Math.abs(battery) : null}
-            soc={batterySoc} caption={batteryCaption} active={batteryActive} />
-          <Pin area="tesla" label="Tesla" value={showTesla ? teslaPower ?? null : undefined}
-            soc={showTesla ? tesla.measurements?.tesla_soc_pct : undefined} active={teslaActive} approximate={teslaEstimate}
-            caption={showTesla && <>
-              {teslaActive ? "In ricarica" : "Collegata"}
-              {Number.isFinite(teslaObserved) && <> · <time dateTime={tesla.observed_at}>{clockFormat.format(teslaObserved)}</time></>}
-            </>} />
-          <Pin area="jaecoo" label="Jaecoo 7" />
+      <div className={styles.weatherStage}>
+        <div className={styles.weatherSky} aria-hidden="true">
+          <span className={styles.weatherDisc} />
+          <span className={styles.cloud} /><span className={styles.cloud} /><span className={styles.cloud} />
+          <span className={styles.fogBanks} />
+          {precipitation.map(([x,y])=><span key={x} className={styles.precipitation} style={{"--x":`${x}%`,"--y":`${y}%`}} />)}
+        </div>
+        <div className={styles.scene} data-phase={weather?.phase} data-weather={weather?.scene}>
+          <Image src="/energy-home-portrait.webp" alt="Impianto visto dall’alto, casa con pannelli, rete e due auto parallele sul vialetto"
+            fill priority unoptimized sizes="(max-width: 680px) 94vw, 600px" />
+          <div className={styles.weatherLayer} aria-hidden="true" />
+          <div className={styles.houseLights} aria-hidden="true"><span /><span /><span /></div>
+          <svg className={styles.flowOverlay} viewBox="0 0 1000 1250" aria-hidden="true">
+            <Flow area="battery" active={batteryActive} reverse={battery > 0} />
+            <Flow area="charging" active={teslaActive} />
+            <Flow area="tesla" active={teslaActive} />
+            <Flow area="jaecoo" />
+            <Flow area="solar" active={solarActive} />
+            <Flow area="home" active={homeActive} />
+            <Flow area="grid" active={gridActive} reverse={exporting} />
+          </svg>
+          <div className={styles.pins} aria-label="Misure elettriche">
+            <Pin area="solar" label="Fotovoltaico" value={pv ?? null} active={solarActive} />
+            <Pin area="home" label="Casa" value={subtractTesla ? home - teslaPower : home ?? null}
+              caption={subtractTesla ? "Esclusa Tesla" : undefined} active={homeActive} approximate={subtractTesla} />
+            <Pin area="grid" label="Rete" value={gridPower} caption={gridLabel} active={gridActive} />
+            <Pin area="inverter" label="Inverter" active={solarActive || homeActive || gridActive || batteryActive} />
+            <Pin area="battery" label="Batteria" value={batteryPowerKnown ? Math.abs(battery) : null}
+              soc={batterySoc} caption={batteryCaption} active={batteryActive} />
+            <Pin area="tesla" label="Tesla" value={showTesla ? teslaPower ?? null : undefined}
+              soc={showTesla ? tesla.measurements?.tesla_soc_pct : undefined} active={teslaActive} approximate={teslaEstimate}
+              caption={showTesla && <>
+                {teslaActive ? "In ricarica" : "Collegata"}
+                {Number.isFinite(teslaObserved) && <> · <time dateTime={tesla.observed_at}>{clockFormat.format(teslaObserved)}</time></>}
+              </>} />
+            <Pin area="jaecoo" label="Jaecoo 7" />
+          </div>
         </div>
       </div>
       {weather && <div className={styles.weatherNote}>

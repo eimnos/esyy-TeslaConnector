@@ -15,8 +15,11 @@ const monoFont = IBM_Plex_Mono({
 
 export const metadata = {
   title: "Esyy Tesla Connector Dashboard",
-  description: "Read-only monitoring dashboard for inverter and controller data."
+  description: "Read-only monitoring dashboard for inverter and controller data.",
+  appleWebApp: { capable: true, statusBarStyle: "black-translucent", title: "ESYY Energy" }
 };
+
+export const viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#112b25" };
 
 export default function RootLayout({ children }) {
   return (

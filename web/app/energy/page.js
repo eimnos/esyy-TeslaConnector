@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import styles from "./energy.module.css";
 import { useEnergyCloud } from "./use-energy-cloud";
 import PlantFlow from "./plant-flow";
+import EnergyNav from "./energy-nav";
 
 const powerFields = ["pv_power_w", "load_power_w", "grid_import_w", "grid_export_w"];
 const timestampFormat = new Intl.DateTimeFormat("it-IT", {
@@ -135,8 +135,6 @@ function EnergyDashboard({ cloud }) {
           pvCandidate={sample?.mapping?.pv_status === "candidate"} />
       </section>
       <div className={styles.actions}>
-        <Link href="/energy/bilancio">Bilancio</Link>
-        <Link href="/ems">Impostazioni EMS <span aria-hidden="true">↗</span></Link>
         {cloud.configured && <button type="button" disabled={cloud.pending} onClick={cloud.signOut}>Esci</button>}
       </div>
       <section className={styles.import}>
@@ -148,6 +146,7 @@ function EnergyDashboard({ cloud }) {
         <input id="energy-file" className={styles.file} type="file" accept=".json,application/json" disabled={busy} onChange={importSample} />
         {error && <p className={styles.error} role="alert">{error}</p>}
       </section>
+      <EnergyNav current="energy" />
     </div>
   );
 }

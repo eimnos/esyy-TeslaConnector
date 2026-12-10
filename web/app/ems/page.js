@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import EnergyNav from "../energy/energy-nav";
 import { MAX_BACKUP_BYTES, parseBackup, inspectBackup } from "../../lib/ems-backup.mjs";
 
 export default function EmsPage() {
@@ -19,7 +20,8 @@ export default function EmsPage() {
     finally { setBusy(false); }
   }
   const report = backup ? inspectBackup(backup) : null;
-  return <div className="page-grid" lang="it">
+  return <div className="page-grid" lang="it" data-energy-shell>
+    <EnergyNav current="ems" />
     <section className="section-header">
       <h1>ESYY Energy · Configurazione EMS</h1>
       <p>Afore AF6K-SLP · Analisi offline del backup · Sola lettura</p>

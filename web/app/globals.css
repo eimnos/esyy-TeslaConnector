@@ -87,6 +87,12 @@ body:has([data-energy-shell]) .top-nav {
   display: none;
 }
 
+body:has(.energy-bottom-nav) .main-content { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+.energy-bottom-nav { position: fixed; z-index: 20; bottom: 0; inset-inline: 0; display: flex; justify-content: center; gap: clamp(5px, 3vw, 24px); padding: 6px 12px calc(7px + env(safe-area-inset-bottom)); background: #f7fbf8; border-top: 1px solid #d5e0d7; }
+.energy-bottom-nav a { display: grid; place-items: center; color: #355b4e; min-width: 82px; min-height: 48px; border-radius: 12px; text-decoration: none; font-size: .79rem; font-weight: 650; }
+.energy-bottom-nav a span { font-size: 1.17rem; line-height: 1; }
+.energy-bottom-nav a[aria-current] { color: #184936; background: #e0efe4; }
+
 .nav-links a:hover {
   background: #eef5ef;
 }

@@ -192,13 +192,15 @@ def test_401_after_refresh_raises_reauthorization(tmp_path: Path) -> None:
     assert token_manager.refresh_calls == 1
 
 
-def test_build_status_snapshot_parses_charge_state() -> None:
+@pytest.mark.parametrize("power, expected_power", [(2, 2.0), (0, 0.0), (None, None), (-1, None), ("nan", None)])
+def test_build_status_snapshot_parses_charge_state(power, expected_power) -> None:
     readonly_status = {
         "vehicle": {"state": "online", "id_s": "929871615538817"},
         "vehicle_data": {
             "charge_state": {
                 "battery_level": 72,
                 "charging_state": "Charging",
+                "charger_power": power,
                 "charge_amps": 10,
                 "charge_current_request": 8,
                 "charge_current_request_max": 16,
@@ -219,6 +221,7 @@ def test_build_status_snapshot_parses_charge_state() -> None:
     assert snapshot["vehicle_id"] == "929871615538817"
     assert snapshot["battery_level"] == 72.0
     assert snapshot["charging_state"] == "Charging"
+    assert snapshot["charger_power_kw"] == expected_power
     assert snapshot["charge_amps"] == 10.0
     assert snapshot["charge_current_request"] == 8.0
     assert snapshot["charge_current_request_max"] == 16.0

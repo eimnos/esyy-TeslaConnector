@@ -83,6 +83,10 @@ body {
   border-radius: 8px;
 }
 
+body:has([data-energy-shell]) .top-nav {
+  display: none;
+}
+
 .nav-links a:hover {
   background: #eef5ef;
 }
@@ -90,6 +94,13 @@ body {
 .main-content {
   width: min(1220px, 94vw);
   margin: 1rem auto 2rem;
+}
+
+@media (max-width: 680px) {
+  .main-content:has([data-energy-dashboard]) {
+    width: 100%;
+    margin: 0;
+  }
 }
 
 .page-grid {

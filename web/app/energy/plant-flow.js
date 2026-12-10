@@ -1,0 +1,123 @@
+import Image from "next/image";
+import styles from "./energy.module.css";
+
+const powerFormat = new Intl.NumberFormat("it-IT", {
+  minimumFractionDigits: 3,
+  maximumFractionDigits: 3
+});
+const clockFormat = new Intl.DateTimeFormat("it-IT", { timeStyle: "short", timeZone: "Europe/Rome" });
+
+const topology = {
+  solar: { path: "M 325 217 V 250 Q 325 268 344 268 H 420 Q 440 268 440 286 V 581 Q 440 605 464 605 H 490" },
+  grid: { path: "M 840 167 V 245 Q 840 268 817 268 H 581 Q 560 268 560 289 V 581 Q 560 605 536 605 H 510" },
+  home: { path: "M 490 620 H 200 Q 180 620 180 640 V 661" },
+  battery: { path: "M 510 620 H 808 Q 829 620 829 641 V 661" },
+  charging: { path: "M 180 661 Q 180 675 195 675 H 378" },
+  jaecoo: { path: "M 378 675 Q 398 675 398 696 V 730", endpoint: [398, 730] },
+  tesla: { path: "M 378 675 H 629 Q 650 675 650 696 V 730", endpoint: [650, 730] }
+};
+
+function Flow({ area, active = false, reverse = false }) {
+  const { path, endpoint } = topology[area];
+  return (
+    <g className={styles.flow} data-area={area} data-active={active}
+      data-direction={active ? (reverse ? "reverse" : "forward") : "idle"}>
+      <path className={styles.flowShadow} d={path} />
+      <path className={styles.flowTrack} d={path} />
+      {active && <path pathLength="100" className={styles.flowPulse} d={path} />}
+      {endpoint && <circle className={styles.chargePoint} cx={endpoint[0]} cy={endpoint[1]} r="7" />}
+    </g>
+  );
+}
+
+function Pin({ area, label, value, active = false, caption, soc, approximate = false }) {
+  const hasSoc = Number.isFinite(soc) && soc >= 0 && soc <= 100;
+  return (
+    <div className={styles.pin} data-area={area} data-active={active}
+      style={hasSoc ? { "--soc": `${soc}%` } : undefined}>
+      <span className={styles.pinLabel}>{label}</span>
+      {value !== undefined && (
+        <strong className={styles.pinPower}>
+          {Number.isFinite(value)
+            ? <>{approximate && "≈ "}{powerFormat.format(value / 1000)} <span className={styles.unit}>kW</span></>
+            : <span aria-label="Misura non disponibile">—</span>}
+        </strong>
+      )}
+      {caption && <span className={styles.pinCaption}>{caption}</span>}
+      {hasSoc && <span className={styles.pinSoc}>SOC {soc}%</span>}
+    </div>
+  );
+}
+
+export default function PlantFlow({ measurements, current, timestamp, pvCandidate, weather, tesla }) {
+  const { pv_power_w: pv, load_power_w: home, grid_import_w: imported, grid_export_w: exported } = measurements;
+  const battery = measurements.battery_power_w;
+  const batterySoc = measurements.battery_soc_pct;
+  const batteryPowerKnown = Number.isFinite(battery);
+  const batteryActive = Boolean(current && batteryPowerKnown && battery !== 0);
+  const batteryCaption = !batteryPowerKnown ? "Misura non disponibile"
+    : battery > 0 ? "Scarica" : battery < 0 ? "Carica" : "Nessun flusso";
+  const teslaUntil = Date.parse(tesla?.valid_until);
+  const showTesla = tesla?.home_connected === true && teslaUntil > Date.now();
+  const teslaPower = showTesla ? tesla.measurements?.tesla_charge_power_w : undefined;
+  const teslaEstimate = showTesla && tesla.measurements?.tesla_charge_power_method === "voltage_current_estimate";
+  const teslaActive = Number.isFinite(teslaPower) && teslaPower > 0;
+  const teslaObserved = showTesla ? Date.parse(tesla.observed_at) : NaN;
+  const homeObserved = Date.parse(timestamp);
+  const subtractTesla = Boolean(current && teslaActive && Number.isFinite(home) && home >= teslaPower &&
+    homeObserved >= teslaObserved && homeObserved <= teslaUntil);
+  const hasGrid = Number.isFinite(imported) && Number.isFinite(exported);
+  const importing = hasGrid && imported > 0 && exported === 0;
+  const exporting = hasGrid && exported > 0 && imported === 0;
+  const atZero = hasGrid && imported === 0 && exported === 0;
+  const gridLabel = importing ? "Prelievo" : exporting ? "Immissione"
+    : atZero ? "Nessuno scambio" : "Verso non disponibile";
+  const gridPower = importing ? imported : exporting ? exported : atZero ? 0 : null;
+  const solarActive = Boolean(current && pv > 0);
+  const homeActive = Boolean(current && home > 0);
+  const gridActive = Boolean(current && (importing || exporting));
+
+  return (
+    <figure className={styles.plant} aria-label="Schema dell’impianto">
+      <div className={styles.scene} data-phase={weather?.phase} data-weather={weather?.scene}>
+        <Image src="/energy-home-portrait.webp" alt="Impianto visto dall’alto, casa con pannelli, rete e due auto parallele sul vialetto"
+          fill priority unoptimized sizes="(max-width: 680px) 94vw, 600px" />
+        <div className={styles.weatherLayer} aria-hidden="true" />
+        <svg className={styles.flowOverlay} viewBox="0 0 1000 1250" aria-hidden="true">
+          <Flow area="battery" active={batteryActive} reverse={battery > 0} />
+          <Flow area="charging" active={teslaActive} />
+          <Flow area="tesla" active={teslaActive} />
+          <Flow area="jaecoo" />
+          <Flow area="solar" active={solarActive} />
+          <Flow area="home" active={homeActive} />
+          <Flow area="grid" active={gridActive} reverse={exporting} />
+        </svg>
+        <div className={styles.pins} aria-label="Misure elettriche">
+          <Pin area="solar" label="Fotovoltaico" value={pv ?? null} active={solarActive} />
+          <Pin area="home" label="Casa" value={subtractTesla ? home - teslaPower : home ?? null}
+            caption={subtractTesla ? "Esclusa Tesla" : undefined} active={homeActive} approximate={subtractTesla} />
+          <Pin area="grid" label="Rete" value={gridPower} caption={gridLabel} active={gridActive} />
+          <Pin area="inverter" label="Inverter" active={solarActive || homeActive || gridActive || batteryActive} />
+          <Pin area="battery" label="Batteria" value={batteryPowerKnown ? Math.abs(battery) : null}
+            soc={batterySoc} caption={batteryCaption} active={batteryActive} />
+          <Pin area="tesla" label="Tesla" value={showTesla ? teslaPower ?? null : undefined}
+            soc={showTesla ? tesla.measurements?.tesla_soc_pct : undefined} active={teslaActive} approximate={teslaEstimate}
+            caption={showTesla && <>
+              {teslaActive ? "In ricarica" : "Collegata"}
+              {Number.isFinite(teslaObserved) && <> · <time dateTime={tesla.observed_at}>{clockFormat.format(teslaObserved)}</time></>}
+            </>} />
+          <Pin area="jaecoo" label="Jaecoo 7" />
+        </div>
+      </div>
+      {weather && <div className={styles.weatherNote}>
+        <span aria-hidden="true">{weather.phase === "night" ? "☾" : "☀"}</span>
+        <span>{weather.place} · {weather.phase === "night" ? "Notte" : "Giorno"} · {weather.label} · {weather.degrees} °C</span>
+        <a href="https://open-meteo.com/">Open-Meteo</a>
+      </div>}
+      <figcaption className={styles.plantNote}>
+        {pvCandidate ? "Produzione FV da validare. " : ""}
+        Jaecoo 7: misuratore Shelly in programma.
+      </figcaption>
+    </figure>
+  );
+}

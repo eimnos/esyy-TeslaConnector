@@ -8,6 +8,7 @@ import os
 import sys
 import time
 from datetime import datetime, timezone
+from math import isfinite
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -123,6 +124,9 @@ def build_status_snapshot(readonly_status: Mapping[str, Any]) -> dict[str, Any]:
 
     charge_state = charge_state if isinstance(charge_state, dict) else {}
     vehicle_state_data = vehicle_state_data if isinstance(vehicle_state_data, dict) else {}
+    charger_power_kw = _as_float(charge_state.get("charger_power"))
+    if charger_power_kw is not None and (not isfinite(charger_power_kw) or charger_power_kw < 0):
+        charger_power_kw = None
 
     vehicle_id = vehicle.get("id_s") or vehicle.get("id")
     timestamp_utc = datetime.now(timezone.utc).isoformat()
@@ -133,6 +137,7 @@ def build_status_snapshot(readonly_status: Mapping[str, Any]) -> dict[str, Any]:
         "vehicle_state": vehicle.get("state"),
         "battery_level": _as_float(charge_state.get("battery_level")),
         "charging_state": charge_state.get("charging_state"),
+        "charger_power_kw": charger_power_kw,
         "charge_amps": _as_float(charge_state.get("charge_amps")),
         "charge_current_request": _as_float(charge_state.get("charge_current_request")),
         "charge_current_request_max": _as_float(charge_state.get("charge_current_request_max")),
@@ -180,6 +185,7 @@ def print_snapshot(snapshot: Mapping[str, Any]) -> None:
     print(f"vehicle_state         : {snapshot.get('vehicle_state')}")
     print(f"battery_level         : {snapshot.get('battery_level')}")
     print(f"charging_state        : {snapshot.get('charging_state')}")
+    print(f"charger_power_kw      : {snapshot.get('charger_power_kw')}")
     print(f"charge_amps           : {snapshot.get('charge_amps')}")
     print(f"charge_current_req    : {snapshot.get('charge_current_request')}")
     print(f"charge_current_req_max: {snapshot.get('charge_current_request_max')}")

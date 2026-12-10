@@ -1,0 +1,229 @@
+"""Publish read-only Tesla measurements only after checking position and cable locally."""
+
+from __future__ import annotations
+
+import argparse
+import getpass
+import json
+import logging
+import sys
+import warnings
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+from logging.handlers import RotatingFileHandler
+from math import asin, cos, isfinite, radians, sin, sqrt
+from urllib.parse import quote
+
+import requests
+
+from src.afore_windows_secret import credential_path, read_key, read_protected, save_protected
+from src.tesla_first_read import FLEET_URL, SCOPE, authorize, exchange_code, get_json, request_token, select_vehicle
+from src.tesla_readonly_status import build_status_snapshot
+
+
+HOME_SCOPE = f"{SCOPE} vehicle_location offline_access"
+SOURCE = "tesla_home"
+SUPABASE_ORIGIN = "https://xrwcfhcnflgqjodmpmwr.supabase.co"
+POLL_MINUTES = 10
+MAX_MEASUREMENT_AGE_SECONDS = 120
+HOME_RADIUS_METRES = 60
+LOG = logging.getLogger("tesla_home")
+
+
+def store_path():
+    return credential_path().with_name("tesla-home.dpapi")
+
+
+def save_config(config: dict) -> None:
+    save_protected(store_path(), json.dumps(config, allow_nan=False).encode("utf-8"))
+
+
+@contextmanager
+def collector_lock():
+    import msvcrt
+
+    lock_path = store_path().with_suffix(".lock")
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with lock_path.open("a+b") as lock:
+        lock.seek(0)
+        try:
+            msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError as error:
+            raise RuntimeError("Un'altra verifica Tesla è già in corso.") from error
+        yield
+
+
+def save_token(config: dict, token: dict, now: datetime) -> None:
+    refresh = token.get("refresh_token")
+    if not refresh:
+        raise RuntimeError("Tesla non ha concesso il rinnovo dell'autorizzazione.")
+    config.update(access_token=token["access_token"], refresh_token=refresh,
+                  expires_at=now.timestamp() + int(token["expires_in"]))
+    save_config(config)
+
+
+def is_recent(timestamp, now: datetime, divisor: int) -> bool:
+    return (type(timestamp) in (int, float)
+            and -15 <= now.timestamp() - timestamp / divisor <= MAX_MEASUREMENT_AGE_SECONDS)
+
+
+def observed_position(data: dict, now: datetime) -> tuple[float, float] | None:
+    location = data.get("drive_state") or {}
+    lat = location.get("latitude")
+    lon = location.get("longitude")
+    if (type(lat) in (int, float) and type(lon) in (int, float)
+            and -90 <= lat <= 90 and -180 <= lon <= 180
+            and is_recent(location.get("gps_as_of"), now, 1)):
+        return lat, lon
+    return None
+
+
+def connected_cable(data: dict, now: datetime) -> bool:
+    charge = data.get("charge_state") or {}
+    cable = str(charge.get("conn_charge_cable") or "").strip().casefold()
+    return (is_recent(charge.get("timestamp"), now, 1000)
+            and cable in {"iec", "sae", "gb", "tesla", "nacs", "ccs", "tpc", "chademo"})
+
+
+def at_home(home: tuple, point: tuple) -> bool:
+    lat, lon = map(radians, home)
+    other_lat, other_lon = map(radians, point)
+    haversine = sin((other_lat - lat) / 2)**2 + cos(lat) * cos(other_lat) * sin((other_lon - lon) / 2)**2
+    return 12_742_000 * asin(sqrt(min(1, haversine))) <= HOME_RADIUS_METRES
+
+
+def public_sample(data: dict, home: tuple, now: datetime) -> dict:
+    point = observed_position(data, now)
+    allowed = point is not None and at_home(home, point) and connected_cable(data, now)
+    sample = {"schema_version": 1, "source": SOURCE, "sample_timestamp": now.isoformat(),
+              "home_connected": allowed}
+    if allowed:
+        snapshot = build_status_snapshot({"vehicle_data": data})
+        soc, kw = snapshot["battery_level"], snapshot["charger_power_kw"]
+        charge_time = data["charge_state"]["timestamp"] / 1000
+        sample["observed_at"] = datetime.fromtimestamp(charge_time, tz=timezone.utc).isoformat()
+        sample["valid_until"] = (now + timedelta(minutes=POLL_MINUTES, seconds=15)).isoformat()
+        sample["measurements"] = {
+            "tesla_soc_pct": soc if soc is not None and isfinite(soc) and 0 <= soc <= 100 else None,
+            "tesla_charge_power_w": kw * 1000 if kw is not None else None,
+        }
+    return sample
+
+
+def publish(sample: dict, key: str) -> None:
+    response = requests.post(f"{SUPABASE_ORIGIN}/rest/v1/afore_telemetry_samples",
+        params={"on_conflict": "site_id,source,sample_timestamp"},
+        headers={"apikey": key, "Prefer": "resolution=ignore-duplicates,return=minimal"},
+        json={"site_id": "esyy-home", "source": SOURCE,
+              "sample_timestamp": sample["sample_timestamp"], "sample": sample},
+        timeout=15, allow_redirects=False)
+    if response.status_code not in {200, 201, 204}:
+        raise RuntimeError(f"Invio Tesla a Supabase rifiutato (HTTP {response.status_code}).")
+
+
+def vehicle_data(session: requests.Session, vehicle: dict) -> dict:
+    if vehicle.get("state") != "online":
+        return {}
+    vin = quote(vehicle["vin"], safe="")
+    response = session.get(f"{FLEET_URL}/api/1/vehicles/{vin}/vehicle_data",
+                           params={"endpoints": "charge_state;drive_state;location_data"},
+                           timeout=20, allow_redirects=False)
+    if response.status_code == 408:
+        return {}
+    return get_json(response, "Stato cavo e posizione Tesla")["response"]
+
+
+def enroll(session: requests.Session, client_id: str) -> tuple[dict, dict]:
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", getpass.GetPassWarning)
+        secret = getpass.getpass("Segreto del cliente Tesla (input nascosto): ").strip()
+    if not secret:
+        raise RuntimeError("Segreto cliente mancante.")
+    code = authorize(client_id, HOME_SCOPE)
+    token = exchange_code(session, client_id, secret, code, HOME_SCOPE)
+    session.headers.update({"Authorization": f"Bearer {token['access_token']}"})
+    vehicle = select_vehicle(session)
+    if input("La Tesla è ora collegata nel punto di ricarica di casa? Scrivi SI: ").strip().upper() != "SI":
+        raise RuntimeError("Punto di ricarica non confermato.")
+    data = vehicle_data(session, vehicle)
+    now = datetime.now(timezone.utc)
+    home = observed_position(data, now)
+    if home is None:
+        raise RuntimeError("Tesla non ha fornito una posizione GPS recente. Il punto di casa non è stato salvato.")
+    if not connected_cable(data, now):
+        raise RuntimeError("Tesla non ha confermato la presenza del cavo di ricarica.")
+    config = {"client_id": client_id, "client_secret": secret, "vin": vehicle["vin"], "home": home}
+    save_token(config, token, now)
+    return config, data
+
+
+def poll(session: requests.Session, config: dict) -> dict:
+    now = datetime.now(timezone.utc)
+    if config["expires_at"] - now.timestamp() < 60:
+        token = request_token(session, config["client_id"], config["client_secret"], HOME_SCOPE,
+                              grant_type="refresh_token", refresh_token=config["refresh_token"])
+        save_token(config, token, now)
+    session.headers.update({"Authorization": f"Bearer {config['access_token']}"})
+    vin = quote(config["vin"], safe="")
+    status = session.get(f"{FLEET_URL}/api/1/vehicles/{vin}", timeout=20, allow_redirects=False)
+    vehicle = {**get_json(status, "Stato veicolo Tesla")["response"], "vin": config["vin"]}
+    return vehicle_data(session, vehicle)
+
+
+def run(client_id: str | None) -> None:
+    stored = None if client_id else read_protected(store_path())
+    if not stored and not client_id:
+        return
+    key = read_key()
+    if not key or not key.startswith("sb_secret_"):
+        raise RuntimeError("Chiave Supabase dell'impianto non disponibile per questo utente Windows.")
+    with requests.Session() as session:
+        if client_id:
+            config, data = enroll(session, client_id)
+        else:
+            config = json.loads(stored)
+            try:
+                data = poll(session, config)
+            except (RuntimeError, ValueError, requests.RequestException):
+                publish(public_sample({}, tuple(config["home"]), datetime.now(timezone.utc)), key)
+                raise
+    sample = public_sample(data, tuple(config["home"]), datetime.now(timezone.utc))
+    publish(sample, key)
+    message = "Tesla a casa e collegata: misure inviate." if sample["home_connected"] else "Tesla: condizioni non confermate. Misure nascoste."
+    LOG.info(message)
+    if client_id:
+        print(message)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--configure", metavar="CLIENT_ID", help="Authorize and mark the current charging location as home.")
+    args = parser.parse_args()
+    if not args.configure:
+        path = credential_path().with_name("tesla-home.log")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        handler = RotatingFileHandler(path, maxBytes=200_000, backupCount=1, encoding="utf-8")
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+        LOG.addHandler(handler)
+        LOG.setLevel(logging.INFO)
+    try:
+        with collector_lock():
+            run(args.configure)
+    except RuntimeError as error:
+        if args.configure:
+            print(error, file=sys.stderr)
+        else:
+            LOG.warning("%s", error)
+        return 1
+    except (OSError, EOFError, ValueError, KeyError, TypeError, getpass.GetPassWarning, requests.RequestException):
+        message = "Verifica Tesla non riuscita. Controlla rete, consenso e configurazione locale."
+        if args.configure:
+            print(message, file=sys.stderr)
+        else:
+            LOG.warning(message)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

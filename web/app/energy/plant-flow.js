@@ -5,15 +5,16 @@ const powerFormat = new Intl.NumberFormat("it-IT", {
   minimumFractionDigits: 3,
   maximumFractionDigits: 3
 });
+const clockFormat = new Intl.DateTimeFormat("it-IT", { timeStyle: "short", timeZone: "Europe/Rome" });
 
 const topology = {
   solar: { path: "M 325 217 V 250 Q 325 268 344 268 H 420 Q 440 268 440 286 V 581 Q 440 605 464 605 H 490" },
   grid: { path: "M 840 167 V 245 Q 840 268 817 268 H 581 Q 560 268 560 289 V 581 Q 560 605 536 605 H 510" },
   home: { path: "M 490 620 H 200 Q 180 620 180 640 V 661" },
   battery: { path: "M 510 620 H 808 Q 829 620 829 641 V 661" },
-  charging: { path: "M 500 635 V 675" },
-  jaecoo: { path: "M 500 675 H 419 Q 398 675 398 696 V 730", endpoint: [398, 730] },
-  tesla: { path: "M 500 675 H 629 Q 650 675 650 696 V 730", endpoint: [650, 730] }
+  charging: { path: "M 180 661 Q 180 675 195 675 H 378" },
+  jaecoo: { path: "M 378 675 Q 398 675 398 696 V 730", endpoint: [398, 730] },
+  tesla: { path: "M 378 675 H 629 Q 650 675 650 696 V 730", endpoint: [650, 730] }
 };
 
 function Flow({ area, active = false, reverse = false }) {
@@ -29,9 +30,8 @@ function Flow({ area, active = false, reverse = false }) {
   );
 }
 
-function Pin({ area, label, value, active = false, caption, soc, emptyCaption }) {
+function Pin({ area, label, value, active = false, caption, soc }) {
   const hasSoc = Number.isFinite(soc) && soc >= 0 && soc <= 100;
-  const detail = value === undefined && !hasSoc ? emptyCaption ?? caption : caption;
   return (
     <div className={styles.pin} data-area={area} data-active={active}
       style={hasSoc ? { "--soc": `${soc}%` } : undefined}>
@@ -43,13 +43,13 @@ function Pin({ area, label, value, active = false, caption, soc, emptyCaption })
             : <span aria-label="Misura non disponibile">—</span>}
         </strong>
       )}
-      {detail && <span className={styles.pinCaption}>{detail}</span>}
+      {caption && <span className={styles.pinCaption}>{caption}</span>}
       {hasSoc && <span className={styles.pinSoc}>SOC {soc}%</span>}
     </div>
   );
 }
 
-export default function PlantFlow({ measurements, current, pvCandidate, weather }) {
+export default function PlantFlow({ measurements, current, timestamp, pvCandidate, weather, tesla }) {
   const { pv_power_w: pv, load_power_w: home, grid_import_w: imported, grid_export_w: exported } = measurements;
   const battery = measurements.battery_power_w;
   const batterySoc = measurements.battery_soc_pct;
@@ -57,8 +57,13 @@ export default function PlantFlow({ measurements, current, pvCandidate, weather 
   const batteryActive = Boolean(current && batteryPowerKnown && battery !== 0);
   const batteryCaption = !batteryPowerKnown ? "Misura non disponibile"
     : battery > 0 ? "Scarica" : battery < 0 ? "Carica" : "Nessun flusso";
-  const teslaPower = measurements.tesla_charge_power_w;
-  const teslaActive = Boolean(current && Number.isFinite(teslaPower) && teslaPower > 0);
+  const teslaUntil = Date.parse(tesla?.valid_until);
+  const showTesla = tesla?.home_connected === true && teslaUntil > Date.now();
+  const teslaPower = showTesla ? tesla.measurements?.tesla_charge_power_w : undefined;
+  const teslaActive = Number.isFinite(teslaPower) && teslaPower > 0;
+  const teslaObserved = showTesla ? Date.parse(tesla.observed_at) : NaN;
+  const subtractTesla = Boolean(current && teslaActive && Number.isFinite(home) && home >= teslaPower &&
+    Math.abs(Date.parse(timestamp) - teslaObserved) <= 30_000);
   const hasGrid = Number.isFinite(imported) && Number.isFinite(exported);
   const importing = hasGrid && imported > 0 && exported === 0;
   const exporting = hasGrid && exported > 0 && imported === 0;
@@ -87,13 +92,18 @@ export default function PlantFlow({ measurements, current, pvCandidate, weather 
         </svg>
         <div className={styles.pins} aria-label="Misure elettriche">
           <Pin area="solar" label="Fotovoltaico" value={pv ?? null} active={solarActive} />
-          <Pin area="home" label="Casa" value={home ?? null} active={homeActive} />
+          <Pin area="home" label="Casa" value={subtractTesla ? home - teslaPower : home ?? null}
+            caption={subtractTesla ? "Esclusa Tesla" : undefined} active={homeActive} />
           <Pin area="grid" label="Rete" value={gridPower} caption={gridLabel} active={gridActive} />
           <Pin area="inverter" label="Inverter" active={solarActive || homeActive || gridActive || batteryActive} />
           <Pin area="battery" label="Batteria" value={batteryPowerKnown ? Math.abs(battery) : null}
             soc={batterySoc} caption={batteryCaption} active={batteryActive} />
-          <Pin area="tesla" label="Tesla" value={Number.isFinite(teslaPower) ? teslaPower : undefined}
-            soc={measurements.tesla_soc_pct} active={teslaActive} emptyCaption="Dati da collegare" />
+          <Pin area="tesla" label="Tesla" value={showTesla ? teslaPower ?? null : undefined}
+            soc={showTesla ? tesla.measurements?.tesla_soc_pct : undefined} active={teslaActive}
+            caption={showTesla && <>
+              {teslaActive ? "In ricarica" : "Collegata"}
+              {Number.isFinite(teslaObserved) && <> · <time dateTime={tesla.observed_at}>{clockFormat.format(teslaObserved)}</time></>}
+            </>} />
           <Pin area="jaecoo" label="Jaecoo 7" />
         </div>
       </div>

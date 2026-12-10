@@ -130,7 +130,8 @@ function EnergyDashboard({ cloud }) {
             ? <>Ultima misura <time dateTime={sample.sample_timestamp}>{timestampFormat.format(new Date(sample.sample_timestamp))}</time> · ora italiana</>
             : "Le misure compaiono quando arriva un campione."}
         </p>
-        <PlantFlow measurements={measurements} current={remote && !stale} weather={weather}
+        <PlantFlow measurements={measurements} current={remote && !stale}
+          timestamp={remote?.sample_timestamp} weather={weather} tesla={cloud.tesla}
           pvCandidate={sample?.mapping?.pv_status === "candidate"} />
       </section>
       <div className={styles.actions}>

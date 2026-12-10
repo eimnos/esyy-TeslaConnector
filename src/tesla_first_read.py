@@ -23,7 +23,7 @@ CALLBACK = "http://localhost:3000/callback"
 SCOPE = "openid vehicle_device_data"
 
 
-def authorize(client_id: str) -> str:
+def authorize(client_id: str, scope: str = SCOPE) -> str:
     state = secrets.token_urlsafe(32)
     code = None
     denied = False
@@ -54,7 +54,7 @@ def authorize(client_id: str) -> str:
 
     params = urlencode({
         "client_id": client_id, "redirect_uri": CALLBACK, "response_type": "code",
-        "scope": SCOPE, "state": state, "require_requested_scopes": "true",
+        "scope": scope, "state": state, "require_requested_scopes": "true",
         "show_keypair_step": "false",
     })
     with HTTPServer(("127.0.0.1", 3000), CallbackHandler) as server:
@@ -77,17 +77,24 @@ def get_json(response: requests.Response, operation: str):
     return response.json()
 
 
-def read_charge(session: requests.Session, client_id: str, secret: str, code: str) -> None:
-    exchange = session.post(TOKEN_URL, data={
-        "grant_type": "authorization_code", "client_id": client_id, "client_secret": secret,
-        "code": code, "audience": FLEET_URL, "redirect_uri": CALLBACK, "scope": SCOPE,
+def request_token(session: requests.Session, client_id: str, secret: str, scope: str, **grant) -> dict:
+    response = session.post(TOKEN_URL, data={
+        "client_id": client_id, "client_secret": secret, "scope": scope, **grant,
     }, timeout=20, allow_redirects=False)
-    token = get_json(exchange, "Scambio OAuth")
+    token = get_json(response, "Scambio OAuth")
     if not token.get("access_token"):
         raise RuntimeError("Tesla non ha restituito un token di accesso.")
-    if token.get("scope") and set(token["scope"].split()) - set(SCOPE.split()):
+    if token.get("scope") and set(token["scope"].split()) - set(scope.split()):
         raise RuntimeError("Tesla ha restituito permessi aggiuntivi. Lettura interrotta.")
-    session.headers.update({"Authorization": f"Bearer {token['access_token']}"})
+    return token
+
+
+def exchange_code(session: requests.Session, client_id: str, secret: str, code: str, scope: str = SCOPE) -> dict:
+    return request_token(session, client_id, secret, scope, grant_type="authorization_code",
+                         code=code, audience=FLEET_URL, redirect_uri=CALLBACK)
+
+
+def select_vehicle(session: requests.Session) -> dict:
     vehicles = get_json(session.get(f"{FLEET_URL}/api/1/vehicles", timeout=20, allow_redirects=False),
                         "Elenco veicoli")["response"]
     if not vehicles:
@@ -102,6 +109,13 @@ def read_charge(session: requests.Session, client_id: str, secret: str, code: st
             raise RuntimeError("Numero del veicolo non valido.")
         vehicle = vehicles[int(selected) - 1]
 
+    return vehicle
+
+
+def read_charge(session: requests.Session, client_id: str, secret: str, code: str) -> None:
+    token = exchange_code(session, client_id, secret, code)
+    session.headers.update({"Authorization": f"Bearer {token['access_token']}"})
+    vehicle = select_vehicle(session)
     state = vehicle.get("state")
     print(f"Stato veicolo: {state or 'sconosciuto'}")
     if state != "online":

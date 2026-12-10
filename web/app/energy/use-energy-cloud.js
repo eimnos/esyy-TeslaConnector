@@ -14,6 +14,7 @@ export function useEnergyCloud() {
   const [session, setSession] = useState(null);
   const [ready, setReady] = useState(!client);
   const [reading, setReading] = useState(null);
+  const [teslaReading, setTeslaReading] = useState(null);
   const [authError, setAuthError] = useState("");
   const [pending, setPending] = useState(false);
 
@@ -31,6 +32,24 @@ export function useEnergyCloud() {
     if (!userId) return;
     let active = true;
     let inFlight = false;
+    let teslaInFlight = false;
+    let lastTeslaRead = 0;
+
+    async function refreshTesla() {
+      if (teslaInFlight || Date.now() - lastTeslaRead < 15000) return;
+      teslaInFlight = true;
+      lastTeslaRead = Date.now();
+      try {
+        const result = await client.from("afore_telemetry_samples")
+          .select("sample").eq("site_id", siteId).eq("source", "tesla_home")
+          .order("sample_timestamp", { ascending: false }).limit(1).maybeSingle();
+        if (active) setTeslaReading({ userId, sample: result.error ? null : result.data?.sample });
+      } catch {
+        if (active) setTeslaReading({ userId, sample: null });
+      } finally {
+        teslaInFlight = false;
+      }
+    }
     async function refresh() {
       if (!active || inFlight || document.visibilityState === "hidden") return;
       inFlight = true;
@@ -40,8 +59,10 @@ export function useEnergyCloud() {
         if (!active) return;
         if (access.error || !access.data) {
           setReading({ userId, state: access.error ? "error" : "denied" });
+          setTeslaReading(null);
           return;
         }
+        void refreshTesla();
         const result = await client.from("afore_telemetry_samples")
           .select("sample,sample_timestamp").eq("site_id", siteId).eq("source", "afore_solarman_v5")
           .order("sample_timestamp", { ascending: false }).limit(1).maybeSingle();
@@ -70,6 +91,15 @@ export function useEnergyCloud() {
     };
   }, [userId]);
 
+  useEffect(() => {
+    const remaining = Date.parse(teslaReading?.sample?.valid_until) - Date.now();
+    if (!(remaining > 0) || remaining > 2_147_483_647) return;
+    const timer = setTimeout(() => {
+      setTeslaReading((current) => current === teslaReading ? null : current);
+    }, remaining);
+    return () => clearTimeout(timer);
+  }, [teslaReading]);
+
   async function changeSession(signIn) {
     setPending(true);
     setAuthError("");
@@ -81,7 +111,10 @@ export function useEnergyCloud() {
           })
         : await client.auth.signOut({ scope: "local" });
       if (result.error) throw result.error;
-      if (!signIn) setReading(null);
+      if (!signIn) {
+        setReading(null);
+        setTeslaReading(null);
+      }
     } catch {
       setAuthError(signIn ? "Accesso Google non riuscito. Riprova." : "Disconnessione non riuscita. Riprova.");
     } finally {
@@ -92,6 +125,7 @@ export function useEnergyCloud() {
   return {
     configured: Boolean(client), ready, session, pending, authError,
     reading: userId && reading?.userId === userId ? reading : null,
+    tesla: userId && teslaReading?.userId === userId ? teslaReading.sample : null,
     signIn: () => changeSession(true), signOut: () => changeSession(false)
   };
 }

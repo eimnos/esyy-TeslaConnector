@@ -69,10 +69,11 @@ export default function PlantFlow({ measurements, current, timestamp, weather, t
   const batteryCaption = !batteryPowerKnown ? "Misura non disponibile"
     : battery > 0 ? "Scarica" : battery < 0 ? "Carica" : "Nessun flusso";
   const teslaUntil = Date.parse(tesla?.valid_until);
-  const showTesla = tesla?.home_connected === true && teslaUntil > Date.now();
+  const showTesla = tesla?.home_connected === true;
+  const lastTesla = showTesla && (tesla.last_known || !(teslaUntil > Date.now()));
   const teslaPower = showTesla ? tesla.measurements?.tesla_charge_power_w : undefined;
   const teslaEstimate = showTesla && tesla.measurements?.tesla_charge_power_method === "voltage_current_estimate";
-  const teslaActive = Number.isFinite(teslaPower) && teslaPower > 0;
+  const teslaActive = !lastTesla && Number.isFinite(teslaPower) && teslaPower > 0;
   const teslaObserved = showTesla ? Date.parse(tesla.observed_at) : NaN;
   const homeObserved = Date.parse(timestamp);
   const subtractTesla = Boolean(current && teslaActive && Number.isFinite(home) && home >= teslaPower &&
@@ -133,7 +134,7 @@ export default function PlantFlow({ measurements, current, timestamp, weather, t
             <Pin onSelect={onSelect} area="tesla" label="Tesla" value={showTesla ? teslaPower ?? null : undefined}
               soc={showTesla ? tesla.measurements?.tesla_soc_pct : undefined} active={teslaActive} approximate={teslaEstimate}
               caption={showTesla && <>
-                {teslaActive ? "In ricarica" : "Collegata"}
+                {lastTesla ? "Ultimo dato" : teslaActive ? "In ricarica" : "Collegata"}
                 {Number.isFinite(teslaObserved) && <> · <time dateTime={tesla.observed_at}>{clockFormat.format(teslaObserved)}</time></>}
               </>} />
             <svg className={styles.climateUnit} viewBox="0 0 52 38" aria-hidden="true">

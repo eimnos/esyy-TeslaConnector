@@ -111,10 +111,20 @@ def charge_power(charge: dict, reported_kw: float | None) -> dict:
 
 
 def public_sample(data: dict, home: tuple, now: datetime) -> dict:
-    point = observed_position(data, now) if connected_cable(data, now) else None
-    allowed = point is not None and at_home(home, point)
+    charge = data.get("charge_state") or {}
+    fresh = is_recent(charge.get("timestamp"), now, 1000)
+    plugged = connected_cable(data, now)
+    point = observed_position(data, now) if plugged else None
+    state = "unknown"
+    if point is not None:
+        state = "connected" if at_home(home, point) else "away"
+    elif fresh and not plugged and str(charge.get("charging_state") or "").casefold() == "disconnected":
+        state = "disconnected"
+    allowed = state == "connected"
     sample = {"schema_version": 1, "source": SOURCE, "sample_timestamp": now.isoformat(),
-              "home_connected": allowed}
+              "home_connected": allowed, "connection_state": state}
+    if state in {"disconnected", "away"} and fresh:
+        sample["observed_at"] = datetime.fromtimestamp(charge["timestamp"] / 1000, tz=timezone.utc).isoformat()
     if allowed:
         snapshot = build_status_snapshot({"vehicle_data": data})
         soc, kw = snapshot["battery_level"], snapshot["charger_power_kw"]
@@ -129,6 +139,11 @@ def public_sample(data: dict, home: tuple, now: datetime) -> dict:
 
 
 def publish(sample: dict, key: str) -> None:
+    try:
+        from src.afore_live_snapshot import save_snapshot
+        save_snapshot(credential_path().with_name("tesla-alert-latest.json"), sample)
+    except (OSError, ValueError):
+        LOG.warning("Copia locale per gli avvisi Tesla non disponibile.")
     response = requests.post(f"{SUPABASE_ORIGIN}/rest/v1/afore_telemetry_samples",
         params={"on_conflict": "site_id,source,sample_timestamp"},
         headers={"apikey": key, "Prefer": "resolution=ignore-duplicates,return=minimal"},
@@ -150,13 +165,13 @@ def charge_and_location(session: requests.Session, vehicle: dict) -> dict:
         return {}
     charge_data = get_json(response, "Stato cavo Tesla")["response"]
     if not connected_cable(charge_data, datetime.now(timezone.utc)):
-        return {}
+        return charge_data
 
     response = session.get(endpoint,
                            params={"endpoints": "charge_state;drive_state;location_data"},
                            timeout=20, allow_redirects=False)
     if response.status_code == 408:
-        return {}
+        return charge_data
     return get_json(response, "Stato cavo e posizione Tesla")["response"]
 
 

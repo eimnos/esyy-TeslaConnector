@@ -43,18 +43,42 @@ export function useEnergyCloud() {
     let inFlight = false;
     let teslaInFlight = false;
     let lastTeslaRead = 0;
+    let lastTeslaTimestamp;
+    let lastConfirmedTesla;
+
+    function teslaSamples() {
+      return client.from("afore_telemetry_samples").select("sample")
+        .eq("site_id", siteId).eq("source", "tesla_home")
+        .order("sample_timestamp", { ascending: false });
+    }
 
     async function refreshTesla() {
       if (teslaInFlight || Date.now() - lastTeslaRead < 15000) return;
       teslaInFlight = true;
       lastTeslaRead = Date.now();
       try {
-        const result = await client.from("afore_telemetry_samples")
-          .select("sample").eq("site_id", siteId).eq("source", "tesla_home")
-          .order("sample_timestamp", { ascending: false }).limit(1).maybeSingle();
-        if (active) setTeslaReading({ userId, sample: result.error ? null : result.data?.sample });
+        const result = await teslaSamples().limit(1).maybeSingle();
+        if (result.error) throw result.error;
+        const latest = result.data?.sample;
+        if (!latest || latest.sample_timestamp === lastTeslaTimestamp) return;
+        const confirmed = latest.home_connected === true ||
+          ["disconnected", "away"].includes(latest.connection_state);
+        if (confirmed) {
+          lastConfirmedTesla = latest;
+        } else if (lastConfirmedTesla === undefined) {
+          const previous = await teslaSamples()
+            .or("sample->>home_connected.eq.true,sample->>connection_state.in.(disconnected,away)")
+            .limit(1).maybeSingle();
+          if (previous.error) throw previous.error;
+          lastConfirmedTesla = previous.data?.sample ?? null;
+        }
+        lastTeslaTimestamp = latest.sample_timestamp;
+        if (active) setTeslaReading({ userId, sample: confirmed ? latest
+          : lastConfirmedTesla && { ...lastConfirmedTesla, last_known: true } });
       } catch {
-        if (active) setTeslaReading({ userId, sample: null });
+        if (active) setTeslaReading({ userId, sample: lastConfirmedTesla
+          ? { ...lastConfirmedTesla, last_known: true } : null });
+        lastTeslaTimestamp = undefined;
       } finally {
         teslaInFlight = false;
       }
@@ -102,9 +126,10 @@ export function useEnergyCloud() {
 
   useEffect(() => {
     const remaining = Date.parse(teslaReading?.sample?.valid_until) - Date.now();
-    if (!(remaining > 0) || remaining > 2_147_483_647) return;
+    if (teslaReading?.sample?.last_known || !(remaining > 0) || remaining > 2_147_483_647) return;
     const timer = setTimeout(() => {
-      setTeslaReading((current) => current === teslaReading ? null : current);
+      setTeslaReading(current => current === teslaReading
+        ? { ...current, sample: { ...current.sample, last_known: true } } : current);
     }, remaining);
     return () => clearTimeout(timer);
   }, [teslaReading]);

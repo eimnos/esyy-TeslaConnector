@@ -4,13 +4,9 @@ import { useState } from "react";
 import Link from "next/link";
 import styles from "./energy.module.css";
 import { useEnergyCloud } from "./use-energy-cloud";
+import PlantFlow from "./plant-flow";
 
-const metrics = [
-  ["load_power_w", "Consumo", "Potenza assorbita dalla casa"],
-  ["grid_import_w", "Prelievo", "Potenza in ingresso dalla rete"],
-  ["grid_export_w", "Immissione", "Potenza in uscita verso la rete"]
-];
-const watts = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 0 });
+const powerFields = ["pv_power_w", "load_power_w", "grid_import_w", "grid_export_w"];
 const timestampFormat = new Intl.DateTimeFormat("it-IT", {
   dateStyle: "medium", timeStyle: "medium", timeZone: "Europe/Rome"
 });
@@ -21,17 +17,13 @@ function readSample(raw) {
       !Number.isFinite(Date.parse(data.sample_timestamp))) {
     throw new Error("Seleziona un campione di telemetria Afore valido.");
   }
-  for (const key of ["pv_power_w", ...metrics.map(([key]) => key)]) {
+  for (const key of powerFields) {
     const value = data.measurements?.[key];
     if (value !== null && !Number.isFinite(value)) {
       throw new Error("Il file contiene misure mancanti o non valide.");
     }
   }
   return data;
-}
-
-function Power({ value }) {
-  return value == null ? <span>—</span> : <>{watts.format(value)} <span>W</span></>;
 }
 
 export default function EnergyPage() {
@@ -103,27 +95,20 @@ function EnergyDashboard({ cloud }) {
         {cloud.ready && <button type="button" className={styles.choose} disabled={cloud.pending}
           onClick={cloud.session ? cloud.signOut : cloud.signIn}>{cloud.session ? "Esci" : "Accedi con Google"}</button>}
       </section>}
-      <section className={styles.hero} aria-label="Produzione fotovoltaica">
-        <div className={styles.status} aria-live="polite">
-          {remote ? (stale ? "Ultimo dato · non recente" : "Ultimo dato da Supabase") : snapshot ? "Campione importato" : "Nessun dato disponibile"}
+      <section className={styles.hero} aria-labelledby="plant-heading">
+        <div className={styles.heroHeader}>
+          <h2 id="plant-heading">Flusso dell’energia</h2>
+          <div className={styles.status} aria-live="polite" data-stale={Boolean(stale)}>
+            {remote ? (stale ? "Ultima misura non recente" : "In aggiornamento") : snapshot ? "Campione importato" : "Nessun dato disponibile"}
+          </div>
         </div>
-        <h2>Produzione fotovoltaica</h2>
-        <p className={styles.production}><Power value={measurements.pv_power_w} /></p>
         <p className={styles.context}>
           {sample
-            ? <>Acquisizione <time dateTime={sample.sample_timestamp}>{timestampFormat.format(new Date(sample.sample_timestamp))}</time> · ora italiana</>
+            ? <>Ultima misura <time dateTime={sample.sample_timestamp}>{timestampFormat.format(new Date(sample.sample_timestamp))}</time> · ora italiana</>
             : "Le misure compaiono quando arriva un campione."}
         </p>
-        {sample?.mapping?.pv_status === "candidate" && <p className={styles.context}>Misura FV da validare.</p>}
-      </section>
-      <section className={styles.metrics} aria-label="Consumo e rete">
-        {metrics.map(([key, title, caption]) => (
-          <article className={styles.card} key={key}>
-            <h2>{title}</h2>
-            <p className={styles.value}><Power value={measurements[key]} /></p>
-            <p className={styles.caption}>{caption}</p>
-          </article>
-        ))}
+        <PlantFlow measurements={measurements} current={remote && !stale}
+          pvCandidate={sample?.mapping?.pv_status === "candidate"} />
       </section>
       <section className={styles.import}>
         <div>

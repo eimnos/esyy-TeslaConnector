@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { readLedgerSeed, useEnergyCloud } from "../use-energy-cloud";
+import { readLedgerSeed, readTeslaOdometer, useEnergyCloud } from "../use-energy-cloud";
 import EnergyNav from "../energy-nav";
 import styles from "./bilancio.module.css";
 
@@ -17,6 +17,8 @@ const entries = {
 };
 const defaults = {cost:null,deduction:50,buy:null,sell:null};
 const present = value => typeof value === "number" && Number.isFinite(value);
+const ledgerDate = new Intl.DateTimeFormat("it-IT", { dateStyle: "short", timeZone: "Europe/Rome" });
+const ledgerMonth = new Intl.DateTimeFormat("sv-SE", { year: "numeric", month: "2-digit", timeZone: "Europe/Rome" });
 const money = x => present(x) ? euro.format(x) : "—";
 
 function importedMonth(row) {
@@ -70,6 +72,7 @@ function Ledger({storageKey,cloudEnabled}) {
   const [month,setMonth] = useState(() => new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Rome",year:"numeric",month:"2-digit"}).format(new Date()));
   const [tab,setTab] = useState(0);
   const [notice,setNotice] = useState("");
+  const [odometer, setOdometer] = useState([]);
   const touch=useRef(null);
   useEffect(()=>{
     try { setData(JSON.parse(localStorage.getItem(storageKey)) ?? {months:{},params:defaults,rates:{},sessions:[],places:{casa:"home",lidl:"free"},headings:[]}); }
@@ -84,6 +87,10 @@ function Ledger({storageKey,cloudEnabled}) {
       setData(current=>current && ({...current,headings:current.headings.length?current.headings:raw.headings,
         months:{...imported,...current.months},params:{...defaults,...raw.parameters,...Object.fromEntries(Object.entries(current.params).filter(([,v])=>v!==null))}}));
     }).catch(()=>{if(active)setNotice("Storico online momentaneamente indisponibile.");});
+    readTeslaOdometer().then(rows => {
+      if (active) setOdometer(rows.filter(row => present(row?.odometer_km) &&
+        Number.isFinite(Date.parse(row.sample_timestamp))));
+    }).catch(() => { if (active) setOdometer(null); });
     return ()=>{active=false;};
   },[cloudEnabled,storageKey]);
   function save(next,message="Salvato su questo dispositivo.") {
@@ -92,6 +99,11 @@ function Ledger({storageKey,cloudEnabled}) {
   }
   if (!data) return <main className={styles.page}><p role="status">{notice || "Caricamento bilancio…"}</p></main>;
   const monthData=data.months[month] ?? {};
+  const distanceSamples = odometer?.filter(row => ledgerMonth.format(new Date(row.sample_timestamp)) === month) ?? [];
+  const newestDistance = distanceSamples[0];
+  const oldestDistance = distanceSamples.at(-1);
+  const knownDistance = oldestDistance && newestDistance !== oldestDistance &&
+    newestDistance.odometer_km >= oldestDistance.odometer_km;
   const effective=effectiveParams(data,month);
   const thisBalance=balance(monthData,effective);
   const months=Object.keys(data.months).filter(key=>key<=month);
@@ -177,6 +189,14 @@ function Ledger({storageKey,cloudEnabled}) {
         <h2>{sections[tab]}</h2><div className={styles.inputs}>{entries[sections[tab]].map(([key,label])=><label key={key}>{label}<input name={key} type="number" step="any" min="0" defaultValue={monthData[key]??""} /></label>)}</div><button>Salva mese</button>
       </form>}
       {tab===4 && <>
+        <section className={styles.card}>
+          <h2>Chilometri Tesla</h2>
+          {present(monthData.km) && <p>Km del foglio: <strong>{number.format(monthData.km)} km</strong></p>}
+          {newestDistance && <p>Contachilometri del {ledgerDate.format(new Date(newestDistance.sample_timestamp))}: <strong>{number.format(newestDistance.odometer_km)} km</strong></p>}
+          {knownDistance && <p>Tra il {ledgerDate.format(new Date(oldestDistance.sample_timestamp))} e il {ledgerDate.format(new Date(newestDistance.sample_timestamp))}: <strong>{number.format(newestDistance.odometer_km - oldestDistance.odometer_km)} km</strong></p>}
+          {odometer === null ? <p>Letture Tesla momentaneamente indisponibili.</p>
+            : !newestDistance && <p>Nessuna lettura del contachilometri per il mese selezionato.</p>}
+        </section>
         <div className={styles.card}><h2>Ricariche</h2><p>{present(monthData.ev)?`Storico del foglio: ${number.format(monthData.ev)} kWh di ricarica${present(monthData.suc)?`, ${number.format(monthData.suc)} kWh Supercharger`:""}.`:""} Le singole sessioni sono mostrate a parte.</p>
           <label>Importa sessioni JSON<input type="file" accept=".json,application/json" onChange={importCharges}/></label>
           <p>Formato: array con id, date (AAAA-MM-GG), place, kwh e costo opzionale in cost.</p>

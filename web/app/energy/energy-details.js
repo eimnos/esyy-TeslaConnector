@@ -56,13 +56,45 @@ function Trend({ points, max }) {
   </>;
 }
 
-export default function EnergyDetails({ area, onClose }) {
+const detailAreas = {
+  grid: { title: "Rete", symbol: "↔", color: "#a3dffd", keys: ["grid", "export"] },
+  solar: { title: "Fotovoltaico", symbol: "☀", color: "#f2ce75", keys: ["solar"] },
+  home: { title: "Casa", symbol: "⌂", color: "#a7efba", keys: ["home"] },
+  battery: { title: "Batteria", symbol: "▣", color: "#e0c3fa", keys: ["battery", "batteryCharge"] },
+  tesla: { title: "Tesla", symbol: "↯", color: "#7de6bd", keys: [] },
+  climate: { title: "Climatizzazione", symbol: "✧", color: "#76caff", keys: ["climate"] }
+};
+
+function Metric({ label, value, unit, hint }) {
+  return <div><dt>{label}</dt><dd>{Number.isFinite(value)
+    ? <>{format.format(value)} <span>{unit}</span></> : "—"}</dd>
+    {hint && <small>{hint}</small>}</div>;
+}
+
+function DailySection({ seriesKey, rows }) {
+  const [label, field, sign = 1] = series[seriesKey];
+  const data = summarize(rows, field, sign);
+  if (!data.peak) return <section className={styles.detailSection}><h3>{label}</h3><p>Nessun campione oggi.</p></section>;
+  return <section className={styles.detailSection}>
+    <h3>{label}</h3>
+    <dl className={styles.detailMetrics}>
+      <Metric label="Energia stimata" value={data.measuredMs ? data.kwh : null} unit="kWh" />
+      <Metric label="Picco campionato" value={data.peak.w / 1000} unit="kW" hint={time.format(data.peak.t)} />
+      <Metric label="Potenza media" value={data.measuredMs ? data.kwh * 3600000 / data.measuredMs : null} unit="kW" />
+      <Metric label="Campioni" value={data.points.length} />
+    </dl>
+    {data.points.length > 1 && <Trend points={data.points} max={data.peak.w} />}
+  </section>;
+}
+
+export default function EnergyDetails({ area, onClose, sample, tesla, historical = true }) {
   const dialog = useRef(null);
-  const [selected, setSelected] = useState(area);
   const [reading, setReading] = useState(null);
-  const [label, field, sign = 1] = series[selected];
+  const { title, symbol, color, keys } = detailAreas[area];
+  const canRead = historical && keys.length > 0;
   useEffect(() => { dialog.current.showModal(); }, []);
   useEffect(() => {
+    if (!canRead) return;
     const controller = new AbortController();
     readEnergyDay(controller.signal).then(rows => {
       if (!controller.signal.aborted) setReading({ rows });
@@ -70,27 +102,45 @@ export default function EnergyDetails({ area, onClose }) {
       if (!controller.signal.aborted) setReading({ error: true });
     });
     return () => controller.abort();
-  }, []);
-  const data = field && reading?.rows ? summarize(reading.rows, field, sign) : null;
-  return <dialog ref={dialog} className={styles.details} onClose={onClose} aria-labelledby="energy-details-title">
-    <header>
-      <h2 id="energy-details-title">Oggi</h2>
-      <button type="button" onClick={() => dialog.current.close()}>Chiudi</button>
-    </header>
-    <select aria-label="Serie del grafico" value={selected} onChange={event => setSelected(event.target.value)}>
-      {Object.entries(series).map(([key, [name]]) => <option key={key} value={key}>{name}</option>)}
-    </select>
-    {!field ? <p>Lo storico delle ricariche richiede una misura continua della potenza.</p>
-      : !reading ? <p role="status">Caricamento…</p>
-      : reading.error ? <p role="alert">Storico non disponibile. Riapri il dettaglio per riprovare.</p>
-      : !data.peak ? <p>Oggi non sono disponibili misure per {label.toLowerCase()}.</p>
-      : <>
-        <dl>
-          <div><dt>Picco campionato</dt><dd>{format.format(data.peak.w / 1000)} kW</dd><small>{time.format(data.peak.t)}</small></div>
-          <div><dt>Energia stimata</dt><dd>{data.measuredMs ? `${format.format(data.kwh)} kWh` : "—"}</dd></div>
+  }, [canRead]);
+  const measurements = sample?.measurements ?? {};
+  const teslaVisible = tesla?.home_connected === true && Date.parse(tesla.valid_until) > Date.now();
+  const teslaMeasurements = teslaVisible ? tesla.measurements : null;
+  const observed = Date.parse(area === "tesla" ? teslaVisible && tesla.observed_at : sample?.sample_timestamp);
+  const charge = area === "battery" ? measurements.battery_soc_pct : teslaMeasurements?.tesla_soc_pct;
+
+  return <dialog ref={dialog} className={styles.details} onClose={onClose} aria-labelledby="energy-details-title"
+    style={{ "--detail-accent": color }}>
+    <div className={styles.detailInner}>
+      <header className={styles.detailHeader}>
+        <span className={styles.detailSymbol} aria-hidden="true">{symbol}</span>
+        <h2 id="energy-details-title">{title}</h2>
+        <button type="button" onClick={() => dialog.current.close()} aria-label="Chiudi dettaglio">×</button>
+      </header>
+      <section className={styles.detailSection}>
+        <h3>Ultima misura {Number.isFinite(observed) && <small>{time.format(observed)}</small>}</h3>
+        <dl className={styles.detailMetrics}>
+          {keys.map(key => {
+            const [label, field, sign = 1] = series[key];
+            const watts = measurements[field];
+            return <Metric key={key} label={keys.length > 1 ? label : "Potenza"}
+              value={Number.isFinite(watts) ? Math.max(0, watts * sign / 1000) : null} unit="kW" />;
+          })}
+          {area === "tesla" && <Metric label="Potenza di ricarica"
+            value={teslaMeasurements?.tesla_charge_power_w / 1000} unit="kW" />}
+          {(area === "battery" || area === "tesla") && <Metric label="Carica" value={charge} unit="%" />}
         </dl>
-        {data.points.length > 1 && <Trend points={data.points} max={data.peak.w} />}
-        <p><small>L’energia usa solo gli intervalli con campioni a distanza di 25 secondi o meno.</small></p>
-      </>}
+      </section>
+      {canRead && <div className={styles.detailHistory}>
+        <h3>Oggi</h3>
+        {!reading ? <p role="status">Caricamento…</p>
+          : reading.error ? <p role="alert">Storico non disponibile.</p>
+          : keys.map(key => <DailySection key={key} seriesKey={key} rows={reading.rows} />)}
+      </div>}
+      {area === "tesla" && <p className={styles.detailFootnote}>{teslaVisible
+        ? "Collegata a casa · storico giornaliero non disponibile."
+        : "La potenza e la carica compaiono quando la Tesla è a casa ed è collegata."}</p>}
+      {reading?.rows?.length > 0 && <p className={styles.detailFootnote}>Energia e potenza media calcolate sugli intervalli campionati fino a 25 secondi.</p>}
+    </div>
   </dialog>;
 }

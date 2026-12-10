@@ -60,7 +60,7 @@ function Pin({ area, label, value, active = false, caption, soc, approximate = f
   );
 }
 
-export default function PlantFlow({ measurements, current, timestamp, pvCandidate, weather, tesla, onSelect }) {
+export default function PlantFlow({ measurements, current, timestamp, weather, tesla, onSelect }) {
   const { pv_power_w: pv, load_power_w: home, grid_import_w: imported, grid_export_w: exported } = measurements;
   const battery = measurements.battery_power_w;
   const batterySoc = measurements.battery_soc_pct;
@@ -154,15 +154,6 @@ export default function PlantFlow({ measurements, current, timestamp, pvCandidat
           </div>
         )}
       </div>
-      {weather && <div className={styles.weatherNote}>
-        <span aria-hidden="true">{weather.phase === "night" ? "☾" : "☀"}</span>
-        <span aria-live="polite">{weather.simulated ? <>Anteprima · {weather.label}</> : <>{weather.place} · {weather.phase === "night" ? "Notte" : "Giorno"} · {weather.label} · {weather.degrees} °C</>}</span>
-        {!weather.simulated && <a href="https://open-meteo.com/">Open-Meteo</a>}
-      </div>}
-      <figcaption className={styles.plantNote}>
-        {pvCandidate ? "Produzione FV da validare. " : ""}
-        Jaecoo 7: misuratore Shelly in programma.
-      </figcaption>
     </figure>
   );
 }

@@ -36,6 +36,14 @@
 }
 .weatherNote { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; color: #d3e6dc; font-size: .79rem; }
 .weatherNote a { margin-left: auto; color: #b6d6c6; }
+.weatherSky { display: none; }
+.weatherDiagnostic { grid-column: 1 / -1; width: min(100%, 700px); justify-self: center; padding: 8px 12px; color: #285946; }
+.weatherDiagnostic summary { cursor: pointer; font-size: .85rem; }
+.weatherDiagnostic label { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; padding-block: 8px; font-size: .8rem; }
+.weatherDiagnostic select { font: inherit; padding: 5px 8px; border: 1px solid #88a89a; border-radius: 6px; background: #e7f2eb; color: #193a2f; }
+.scene[data-weather="storm"] { --light: .68; --color: .72; }
+.scene[data-weather="storm"] .weatherLayer { background: repeating-linear-gradient(110deg, transparent 0 16px, #dce5fe4a 17px, transparent 18px 30px), linear-gradient(#353d7477, transparent 74%); }
+.scene[data-phase="night"][data-weather="rain"] { --light: .55; }
 .flowOverlay, .pins { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .flow path { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .flowShadow { stroke: #081b17; stroke-width: 5px; opacity: .7; }
@@ -96,6 +104,7 @@
   .plant { margin: 0; gap: 6px; }
   .scene { width: 100%; border-radius: 0; }
   .weatherNote, .plantNote { padding-inline: 12px; }
+  .weatherDiagnostic { color: #dcf4e8; }
   .pin { padding: 3px 4px; gap: 1px; border-radius: 6px; }
   .pin[data-area="grid"] { --y: 12%; }
   .pinLabel::before { width: .32rem; height: .32rem; }
@@ -104,4 +113,22 @@
   .choose { justify-self: start; }
   .actions a, .actions button, .import .choose { padding: 8px 0; border: 0; border-radius: 0; background: transparent; color: #dcf4e8; text-decoration: underline; text-underline-offset: .2em; }
   .page .error { color: #ffc9c2; padding-inline: 12px; }
+}
+
+@media (display-mode: standalone) and (max-width: 680px) {
+  .mobileHeader { padding-top: calc(10px + env(safe-area-inset-top)); }
+  .plant { row-gap: 0; }
+  .weatherSky { display: block; position: relative; overflow: hidden; min-height: calc(clamp(78px, 12svh, 142px) + env(safe-area-inset-top)); background: linear-gradient(#174253, #659da8 78%, #8ab1b0); }
+  .weatherSky::before { content: ""; position: absolute; inset: 18% 0 -7%; opacity: .63; background: radial-gradient(ellipse at 29% 62%, #d2e3e1a8, transparent 35%), radial-gradient(ellipse at 74% 89%, #e0e9e4a8, transparent 44%); }
+  .weatherSky span { position: absolute; top: calc(46px + env(safe-area-inset-top)); left: 18%; width: 25px; aspect-ratio: 1; border-radius: 50%; background: #fff3bd; box-shadow: 0 0 25px 8px #fff3bd70; }
+  .plant:not([data-weather]) .weatherSky span, .plant[data-weather="unknown"] .weatherSky span { visibility: hidden; }
+  .plant[data-phase="night"] .weatherSky { background: radial-gradient(circle, #d7eff2aa 0 1px, transparent 1.4px) 7px 4px / 47px 26px, linear-gradient(#071c20, #203b5a); }
+  .plant[data-phase="night"] .weatherSky span { background: #d3e6ee; box-shadow: 0 0 22px 4px #a0beda55; }
+  .plant:is([data-weather="cloudy"],[data-weather="fog"],[data-weather="rain"],[data-weather="storm"],[data-weather="snow"]) .weatherSky span { visibility: hidden; }
+  .plant:is([data-weather="cloudy"],[data-weather="fog"],[data-weather="rain"],[data-weather="storm"],[data-weather="snow"]) .weatherSky::before { inset: 16% -8% -10%; opacity: .85; background: radial-gradient(ellipse at 14% 82%, #bdccd1 5%, transparent 55%),radial-gradient(ellipse at 66% 91%,#bccbd7 8%,transparent 62%); }
+  .plant:is([data-weather="rain"],[data-weather="storm"]) .weatherSky { background: repeating-linear-gradient(108deg, transparent 0 17px, #a9c1d246 18px, transparent 19px 36px), linear-gradient(#182940,#3b5466); }
+  .plant[data-weather="storm"] .weatherSky::before { opacity:.45; }
+  .plant[data-weather="fog"] .weatherSky { background: linear-gradient(#4c6972,#c5d5d7); }
+  .plant[data-weather="snow"] .weatherSky { background: radial-gradient(circle,#fff 0 1px,transparent 1.7px) 1px 5px / 23px 19px,linear-gradient(#3a5868,#879fae); }
+  .weatherNote { padding-top: 6px; }
 }

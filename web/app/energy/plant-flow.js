@@ -78,7 +78,8 @@ export default function PlantFlow({ measurements, current, timestamp, pvCandidat
   const gridActive = Boolean(current && (importing || exporting));
 
   return (
-    <figure className={styles.plant} aria-label="Schema dell’impianto">
+    <figure className={styles.plant} aria-label="Schema dell’impianto" data-phase={weather?.phase} data-weather={weather?.scene}>
+      <div className={styles.weatherSky} aria-hidden="true"><span /></div>
       <div className={styles.scene} data-phase={weather?.phase} data-weather={weather?.scene}>
         <Image src="/energy-home-portrait.webp" alt="Impianto visto dall’alto, casa con pannelli, rete e due auto parallele sul vialetto"
           fill priority unoptimized sizes="(max-width: 680px) 94vw, 600px" />
@@ -111,8 +112,8 @@ export default function PlantFlow({ measurements, current, timestamp, pvCandidat
       </div>
       {weather && <div className={styles.weatherNote}>
         <span aria-hidden="true">{weather.phase === "night" ? "☾" : "☀"}</span>
-        <span>{weather.place} · {weather.phase === "night" ? "Notte" : "Giorno"} · {weather.label} · {weather.degrees} °C</span>
-        <a href="https://open-meteo.com/">Open-Meteo</a>
+        <span aria-live="polite">{weather.simulated ? <>Anteprima · {weather.label}</> : <>{weather.place} · {weather.phase === "night" ? "Notte" : "Giorno"} · {weather.label} · {weather.degrees} °C</>}</span>
+        {!weather.simulated && <a href="https://open-meteo.com/">Open-Meteo</a>}
       </div>}
       <figcaption className={styles.plantNote}>
         {pvCandidate ? "Produzione FV da validare. " : ""}

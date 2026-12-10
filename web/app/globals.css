@@ -88,6 +88,10 @@ body:has([data-energy-shell]) .top-nav {
 }
 
 body:has(.energy-bottom-nav) .main-content { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+@media (display-mode: standalone) {
+  body { padding-top: env(safe-area-inset-top); }
+  body:has([data-energy-dashboard]) { padding-top: 0; background: #112b25; }
+}
 .energy-bottom-nav { position: fixed; z-index: 20; bottom: 0; inset-inline: 0; display: flex; justify-content: center; gap: clamp(5px, 3vw, 24px); padding: 6px 12px calc(7px + env(safe-area-inset-bottom)); background: #f7fbf8; border-top: 1px solid #d5e0d7; }
 .energy-bottom-nav a { display: grid; place-items: center; color: #355b4e; min-width: 82px; min-height: 48px; border-radius: 12px; text-decoration: none; font-size: .79rem; font-weight: 650; }
 .energy-bottom-nav a span { font-size: 1.17rem; line-height: 1; }

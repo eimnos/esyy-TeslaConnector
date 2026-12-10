@@ -14,7 +14,7 @@ function condition(code) {
   if ([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82].includes(code)) {
     return { scene: "rain", label: "Pioggia" };
   }
-  if ([95, 96, 99].includes(code)) return { scene: "rain", label: "Temporale" };
+  if ([95, 96, 99].includes(code)) return { scene: "storm", label: "Temporale" };
   return { scene: "unknown", label: "Condizioni non disponibili" };
 }
 

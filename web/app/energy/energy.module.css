@@ -39,6 +39,7 @@
 .flowTrack { stroke: #b4cbc0; stroke-width: 1.65px; opacity: .57; }
 .flow[data-active="true"] .flowTrack { stroke: var(--accent); opacity: .8; }
 .flow[data-active="false"] .flowTrack { stroke-dasharray: 3 4; }
+.chargePoint { fill: #d7e9df; stroke: #274c40; stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
 .flowPulse { stroke: #fff; stroke-width: 2.4px; stroke-dasharray: 4 16; animation: energy-flow 1.15s linear infinite; }
 .flow[data-direction="reverse"] .flowPulse { animation-direction: reverse; }
 @keyframes energy-flow { to { stroke-dashoffset: -20; } }
@@ -55,8 +56,8 @@
 .pin[data-area="solar"] { --x: 36.5%; --y: 13%; }
 .pin[data-area="home"] { --x: 59.5%; --y: 42%; }
 .pin[data-area="grid"] { --x: 87.5%; --y: 12.5%; }
-.pin[data-area="inverter"] { --x: 52%; --y: 59%; }
-.pin[data-area="battery"] { --x: 40.6%; --y: 67.5%; }
+.pin[data-area="inverter"] { --x: 50%; --y: 55.3%; }
+.pin[data-area="battery"] { --x: 44.5%; --y: 66.3%; }
 .pin[data-area="tesla"] { --x: 64.5%; --y: 88.5%; }
 .pin[data-area="jaecoo"] { --x: 38%; --y: 88.9%; }
 .plant [data-area="solar"] { --accent: #f2ce75; }

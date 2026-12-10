@@ -7,12 +7,17 @@ const powerFormat = new Intl.NumberFormat("it-IT", {
 });
 
 const paths = {
-  solar: "M 365 98 V 155 Q 365 178 388 178 H 498 Q 520 178 520 201 V 317",
-  home: "M 520 321 H 574 Q 595 321 595 300 V 258",
-  grid: "M 875 96 V 307 Q 875 334 848 334 H 520",
-  battery: "M 520 340 H 428 Q 406 340 406 362 V 380",
-  tesla: "M 520 341 V 373 Q 520 393 540 393 H 681 Q 710 393 710 422 V 474 Q 710 498 686 498 H 645",
-  jaecoo: "M 520 339 H 337 Q 306 339 306 370 V 476 Q 306 500 331 500 H 380"
+  solar: "M 365 98 V 155 Q 365 178 388 178 H 478 Q 500 178 500 201 V 302",
+  home: "M 510 303 L 529 284 Q 536 277 547 277 H 577 Q 595 277 595 259 V 250",
+  grid: "M 875 96 V 282 Q 875 311 846 311 H 510",
+  battery: "M 489 319 L 459 346 Q 445 358 445 373",
+  tesla: "M 505 319 V 329 Q 505 343 519 343 H 531",
+  jaecoo: "M 489 311 H 286 Q 261 311 261 336 V 421"
+};
+
+const chargePoints = {
+  tesla: [531, 343],
+  jaecoo: [261, 421]
 };
 
 function Flow({ area, active = false, reverse = false }) {
@@ -22,6 +27,8 @@ function Flow({ area, active = false, reverse = false }) {
       <path className={styles.flowShadow} d={paths[area]} />
       <path className={styles.flowTrack} d={paths[area]} />
       {active && <path pathLength="100" className={styles.flowPulse} d={paths[area]} />}
+      {chargePoints[area] && <circle className={styles.chargePoint}
+        cx={chargePoints[area][0]} cy={chargePoints[area][1]} r="6" />}
     </g>
   );
 }

@@ -189,3 +189,12 @@ export async function readEnergyDay(signal, selectedDay = energyDate()) {
   }
   return rows;
 }
+
+export async function readTeslaOdometer() {
+  if (!client) return [];
+  const { data, error } = await client.from("afore_telemetry_samples").select("sample")
+    .eq("site_id", siteId).eq("source", "tesla_odometer")
+    .order("sample_timestamp", { ascending: false }).limit(160);
+  if (error) throw error;
+  return data.map(row => row.sample);
+}

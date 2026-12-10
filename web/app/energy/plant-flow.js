@@ -6,29 +6,25 @@ const powerFormat = new Intl.NumberFormat("it-IT", {
   maximumFractionDigits: 3
 });
 
-const paths = {
-  solar: "M 365 98 V 155 Q 365 178 388 178 H 478 Q 500 178 500 201 V 302",
-  home: "M 510 303 L 529 284 Q 536 277 547 277 H 577 Q 595 277 595 259 V 250",
-  grid: "M 875 96 V 282 Q 875 311 846 311 H 510",
-  battery: "M 489 319 L 459 346 Q 445 358 445 373",
-  tesla: "M 505 319 V 329 Q 505 343 519 343 H 531",
-  jaecoo: "M 489 311 H 286 Q 261 311 261 336 V 421"
-};
-
-const chargePoints = {
-  tesla: [531, 343],
-  jaecoo: [261, 421]
+const topology = {
+  solar: { path: "M 325 217 V 250 Q 325 268 344 268 H 420 Q 440 268 440 286 V 581 Q 440 605 464 605 H 490" },
+  grid: { path: "M 840 167 V 245 Q 840 268 817 268 H 581 Q 560 268 560 289 V 581 Q 560 605 536 605 H 510" },
+  home: { path: "M 490 620 H 200 Q 180 620 180 640 V 661" },
+  battery: { path: "M 510 620 H 808 Q 829 620 829 641 V 661" },
+  charging: { path: "M 500 635 V 675" },
+  jaecoo: { path: "M 500 675 H 419 Q 398 675 398 696 V 730", endpoint: [398, 730] },
+  tesla: { path: "M 500 675 H 629 Q 650 675 650 696 V 730", endpoint: [650, 730] }
 };
 
 function Flow({ area, active = false, reverse = false }) {
+  const { path, endpoint } = topology[area];
   return (
     <g className={styles.flow} data-area={area} data-active={active}
       data-direction={active ? (reverse ? "reverse" : "forward") : "idle"}>
-      <path className={styles.flowShadow} d={paths[area]} />
-      <path className={styles.flowTrack} d={paths[area]} />
-      {active && <path pathLength="100" className={styles.flowPulse} d={paths[area]} />}
-      {chargePoints[area] && <circle className={styles.chargePoint}
-        cx={chargePoints[area][0]} cy={chargePoints[area][1]} r="6" />}
+      <path className={styles.flowShadow} d={path} />
+      <path className={styles.flowTrack} d={path} />
+      {active && <path pathLength="100" className={styles.flowPulse} d={path} />}
+      {endpoint && <circle className={styles.chargePoint} cx={endpoint[0]} cy={endpoint[1]} r="7" />}
     </g>
   );
 }
@@ -65,11 +61,12 @@ export default function PlantFlow({ measurements, current, pvCandidate, weather 
   return (
     <figure className={styles.plant} aria-label="Schema dell’impianto">
       <div className={styles.scene} data-phase={weather?.phase} data-weather={weather?.scene}>
-        <Image src="/energy-home-jaecoo.webp" alt="Casa con pannelli solari e batteria, Tesla alla colonnina, Jaecoo 7 con presa dedicata e traliccio della rete elettrica"
-          fill priority unoptimized sizes="(max-width: 700px) 94vw, 940px" />
+        <Image src="/energy-home-portrait.webp" alt="Impianto visto dall’alto, casa con pannelli, rete e due auto parallele sul vialetto"
+          fill priority unoptimized sizes="(max-width: 680px) 94vw, 600px" />
         <div className={styles.weatherLayer} aria-hidden="true" />
-        <svg className={styles.flowOverlay} viewBox="0 0 1000 562.5" aria-hidden="true">
+        <svg className={styles.flowOverlay} viewBox="0 0 1000 1250" aria-hidden="true">
           <Flow area="battery" />
+          <Flow area="charging" />
           <Flow area="tesla" />
           <Flow area="jaecoo" />
           <Flow area="solar" active={solarActive} />

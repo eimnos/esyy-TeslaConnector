@@ -29,9 +29,12 @@ function Flow({ area, active = false, reverse = false }) {
   );
 }
 
-function Pin({ area, label, value, active = false, caption, soc }) {
+function Pin({ area, label, value, active = false, caption, soc, emptyCaption }) {
+  const hasSoc = Number.isFinite(soc) && soc >= 0 && soc <= 100;
+  const detail = value === undefined && !hasSoc ? emptyCaption ?? caption : caption;
   return (
-    <div className={styles.pin} data-area={area} data-active={active}>
+    <div className={styles.pin} data-area={area} data-active={active}
+      style={hasSoc ? { "--soc": `${soc}%` } : undefined}>
       <span className={styles.pinLabel}>{label}</span>
       {value !== undefined && (
         <strong className={styles.pinPower}>
@@ -40,8 +43,8 @@ function Pin({ area, label, value, active = false, caption, soc }) {
             : <span aria-label="Misura non disponibile">—</span>}
         </strong>
       )}
-      {caption && <span className={styles.pinCaption}>{caption}</span>}
-      {Number.isFinite(soc) && <span className={styles.pinSoc}>SOC {soc}%</span>}
+      {detail && <span className={styles.pinCaption}>{detail}</span>}
+      {hasSoc && <span className={styles.pinSoc}>SOC {soc}%</span>}
     </div>
   );
 }
@@ -54,6 +57,8 @@ export default function PlantFlow({ measurements, current, pvCandidate, weather 
   const batteryActive = Boolean(current && batteryPowerKnown && battery !== 0);
   const batteryCaption = !batteryPowerKnown ? "Misura non disponibile"
     : battery > 0 ? "Scarica" : battery < 0 ? "Carica" : "Nessun flusso";
+  const teslaPower = measurements.tesla_charge_power_w;
+  const teslaActive = Boolean(current && Number.isFinite(teslaPower) && teslaPower > 0);
   const hasGrid = Number.isFinite(imported) && Number.isFinite(exported);
   const importing = hasGrid && imported > 0 && exported === 0;
   const exporting = hasGrid && exported > 0 && imported === 0;
@@ -73,8 +78,8 @@ export default function PlantFlow({ measurements, current, pvCandidate, weather 
         <div className={styles.weatherLayer} aria-hidden="true" />
         <svg className={styles.flowOverlay} viewBox="0 0 1000 1250" aria-hidden="true">
           <Flow area="battery" active={batteryActive} reverse={battery > 0} />
-          <Flow area="charging" />
-          <Flow area="tesla" />
+          <Flow area="charging" active={teslaActive} />
+          <Flow area="tesla" active={teslaActive} />
           <Flow area="jaecoo" />
           <Flow area="solar" active={solarActive} />
           <Flow area="home" active={homeActive} />
@@ -87,7 +92,8 @@ export default function PlantFlow({ measurements, current, pvCandidate, weather 
           <Pin area="inverter" label="Inverter" active={solarActive || homeActive || gridActive || batteryActive} />
           <Pin area="battery" label="Batteria" value={batteryPowerKnown ? Math.abs(battery) : null}
             soc={batterySoc} caption={batteryCaption} active={batteryActive} />
-          <Pin area="tesla" label="Tesla" caption="Dati da collegare" />
+          <Pin area="tesla" label="Tesla" value={Number.isFinite(teslaPower) ? teslaPower : undefined}
+            soc={measurements.tesla_soc_pct} active={teslaActive} emptyCaption="Dati da collegare" />
           <Pin area="jaecoo" label="Jaecoo 7" />
         </div>
       </div>
@@ -98,7 +104,7 @@ export default function PlantFlow({ measurements, current, pvCandidate, weather 
       </div>}
       <figcaption className={styles.plantNote}>
         {pvCandidate ? "Produzione FV da validare. " : ""}
-        Tesla: telemetria da collegare. Jaecoo 7: misuratore Shelly in programma.
+        Jaecoo 7: misuratore Shelly in programma.
       </figcaption>
     </figure>
   );

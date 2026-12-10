@@ -48,6 +48,9 @@
   .scene img { transition: none; }
 }
 .pin { position: absolute; transform: translate(-50%, -50%); top: var(--y); left: var(--x); display: grid; justify-items: center; gap: 3px; padding: 5px 8px; border: 1px solid #7d9e91; border-radius: 9px; color: #fff; background: #10251ff2; white-space: nowrap; font-size: clamp(.68rem, 1.5vw, .9rem); line-height: 1.12; box-shadow: 0 3px 12px #081c1780; }
+.pin[data-area="battery"], .pin[data-area="tesla"] {
+  background-image: linear-gradient(to top, var(--soc-fill) var(--soc, 0%), transparent var(--soc, 0%));
+}
 .pinLabel { display: inline-flex; gap: 4px; align-items: center; font-weight: 650; }
 .pinLabel::before { content: ""; width: .43rem; height: .43rem; border-radius: 50%; background: var(--accent, #b8ccc3); flex: 0 0 auto; display: inline-block; }
 .pin[data-active="true"] .pinLabel::before { box-shadow: 0 0 9px var(--accent, #b8ccc3); }
@@ -58,15 +61,15 @@
 .pin[data-area="home"] { --x: 18%; --y: 54.5%; }
 .pin[data-area="grid"] { --x: 84%; --y: 10.5%; }
 .pin[data-area="inverter"] { --x: 50%; --y: 49.5%; }
-.pin[data-area="battery"] { --x: 82.9%; --y: 54.5%; }
-.pin[data-area="tesla"] { --x: 65%; --y: 90%; }
+.pin[data-area="battery"] { --x: 82.9%; --y: 54.5%; --soc-fill: #68468c; }
+.pin[data-area="tesla"] { --x: 65%; --y: 90%; --soc-fill: #28645a; }
 .pin[data-area="jaecoo"] { --x: 38%; --y: 90%; }
 .plant [data-area="solar"] { --accent: #f2ce75; }
 .plant [data-area="home"] { --accent: #a7efba; }
 .plant [data-area="grid"] { --accent: #a3dffd; }
 .plant [data-area="inverter"] { --accent: #ddf5eb; }
 .plant [data-area="battery"] { --accent: #e0c3fa; }
-.plant [data-area="tesla"], .plant [data-area="jaecoo"] { --accent: #a8c0b5; }
+.plant :is([data-area="charging"], [data-area="tesla"], [data-area="jaecoo"]) { --accent: #a8c0b5; }
 .plantNote { color: #bed6ca; font-size: clamp(.72rem, 2vw, .85rem); line-height: 1.5; }
 .import { padding: 18px; border: 1px solid #d5e2d7; background: white; border-radius: 16px; display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 12px; }
 .import h2 { font-size: 1rem; margin: 0 0 8px; }

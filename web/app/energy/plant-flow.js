@@ -71,6 +71,7 @@ export default function PlantFlow({ measurements, current, timestamp, weather, t
   const teslaUntil = Date.parse(tesla?.valid_until);
   const showTesla = tesla?.home_connected === true;
   const lastTesla = showTesla && (tesla.last_known || !(teslaUntil > Date.now()));
+  const teslaSoc = tesla?.measurements?.tesla_soc_pct;
   const teslaPower = showTesla ? tesla.measurements?.tesla_charge_power_w : undefined;
   const teslaEstimate = showTesla && tesla.measurements?.tesla_charge_power_method === "voltage_current_estimate";
   const teslaActive = !lastTesla && Number.isFinite(teslaPower) && teslaPower > 0;
@@ -132,7 +133,7 @@ export default function PlantFlow({ measurements, current, timestamp, weather, t
             <Pin onSelect={onSelect} area="battery" label="Batteria" value={batteryPowerKnown ? Math.abs(battery) : null}
               soc={batterySoc} caption={batteryCaption} active={batteryActive} />
             <Pin onSelect={onSelect} area="tesla" label="Tesla" value={showTesla ? teslaPower ?? null : undefined}
-              soc={showTesla ? tesla.measurements?.tesla_soc_pct : undefined} active={teslaActive} approximate={teslaEstimate}
+              soc={showTesla && Number.isFinite(teslaSoc) ? Math.round(teslaSoc) : undefined} active={teslaActive} approximate={teslaEstimate}
               caption={showTesla && <>
                 {lastTesla ? "Ultimo dato" : teslaActive ? "In ricarica" : "Collegata"}
                 {Number.isFinite(teslaObserved) && <> · <time dateTime={tesla.observed_at}>{clockFormat.format(teslaObserved)}</time></>}

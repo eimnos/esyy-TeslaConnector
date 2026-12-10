@@ -12,11 +12,16 @@ const precipitation = Array.from({length: 42}, (_, i) => ({
   "--scale": .65 + (i % 5) * .14
 }));
 
+const stars = precipitation.slice(0, 25).map((style, index) => ({
+  ...style, "--y": `${30 + index * 29 % 65}%`
+}));
+
 const topology = {
   solar: { path: "M 325 217 V 250 Q 325 268 344 268 H 420 Q 440 268 440 286 V 581 Q 440 605 464 605 H 490" },
   grid: { path: "M 840 167 V 245 Q 840 268 817 268 H 581 Q 560 268 560 289 V 581 Q 560 605 536 605 H 510" },
   home: { path: "M 490 620 H 200 Q 180 620 180 640 V 661" },
   battery: { path: "M 510 620 H 808 Q 829 620 829 641 V 661" },
+  climate: { path: "M 180 661 V 686 Q 180 705 160 705 H 138 Q 118 705 118 726 V 842" },
   charging: { path: "M 180 661 Q 180 675 195 675 H 378" },
   jaecoo: { path: "M 378 675 Q 398 675 398 696 V 730", endpoint: [398, 730] },
   tesla: { path: "M 378 675 H 629 Q 650 675 650 696 V 730", endpoint: [650, 730] }
@@ -71,6 +76,15 @@ export default function PlantFlow({ measurements, current, timestamp, pvCandidat
   const homeObserved = Date.parse(timestamp);
   const subtractTesla = Boolean(current && teslaActive && Number.isFinite(home) && home >= teslaPower &&
     homeObserved >= teslaObserved && homeObserved <= teslaUntil);
+  const climatePower = measurements.climate_power_w;
+  const climateKnown = current && Number.isFinite(climatePower) && climatePower >= 0;
+  const climateActive = climateKnown && climatePower > 0;
+  const vehicleLoad = subtractTesla ? teslaPower : 0;
+  const subtractClimate = climateActive && Number.isFinite(home) && home >= vehicleLoad + climatePower;
+  const displayHome = Number.isFinite(home) ? home - vehicleLoad - (subtractClimate ? climatePower : 0) : null;
+  const houseCaption = subtractClimate
+    ? (subtractTesla ? "Esclusi Tesla e clima" : "Esclusa climatizzazione")
+    : subtractTesla ? "Esclusa Tesla" : undefined;
   const hasGrid = Number.isFinite(imported) && Number.isFinite(exported);
   const importing = hasGrid && imported > 0 && exported === 0;
   const exporting = hasGrid && exported > 0 && imported === 0;
@@ -88,6 +102,10 @@ export default function PlantFlow({ measurements, current, timestamp, pvCandidat
         <div className={styles.weatherSky} aria-hidden="true">
           <span className={styles.weatherDisc} />
           <span className={styles.cloud} /><span className={styles.cloud} /><span className={styles.cloud} />
+          {weather?.phase === "night" && ["clear", "partly"].includes(weather.scene) && stars.map((style, index) =>
+            <span key={index} className={styles.star} style={style} />
+          )}
+          {weather?.scene === "storm" && <span className={styles.lightning} />}
         </div>
         <div className={styles.scene} data-phase={weather?.phase} data-weather={weather?.scene}>
           <Image src="/energy-home-portrait.webp" alt="Impianto visto dall’alto, casa con pannelli, rete e due auto parallele sul vialetto"
@@ -98,14 +116,15 @@ export default function PlantFlow({ measurements, current, timestamp, pvCandidat
           <Flow area="charging" active={teslaActive} connected={showTesla} />
           <Flow area="tesla" active={teslaActive} connected={showTesla} />
             <Flow area="jaecoo" />
+            <Flow area="climate" active={climateActive} />
             <Flow area="solar" active={solarActive} />
             <Flow area="home" active={homeActive} />
             <Flow area="grid" active={gridActive} reverse={exporting} />
           </svg>
           <div className={styles.pins} aria-label="Misure elettriche">
             <Pin area="solar" label="Fotovoltaico" value={pv ?? null} active={solarActive} />
-            <Pin area="home" label="Casa" value={subtractTesla ? home - teslaPower : home ?? null}
-              caption={subtractTesla ? "Esclusa Tesla" : undefined} active={homeActive} approximate={subtractTesla} />
+            <Pin area="home" label="Casa" value={displayHome}
+              caption={houseCaption} active={homeActive} approximate={subtractTesla} />
             <Pin area="grid" label="Rete" value={gridPower} caption={gridLabel} active={gridActive} />
             <Pin area="inverter" label="Inverter" active={solarActive || homeActive || gridActive || batteryActive} />
             <Pin area="battery" label="Batteria" value={batteryPowerKnown ? Math.abs(battery) : null}
@@ -116,6 +135,8 @@ export default function PlantFlow({ measurements, current, timestamp, pvCandidat
                 {teslaActive ? "In ricarica" : "Collegata"}
                 {Number.isFinite(teslaObserved) && <> · <time dateTime={tesla.observed_at}>{clockFormat.format(teslaObserved)}</time></>}
               </>} />
+            <Pin area="climate" label="Clima" value={climateKnown ? climatePower : null}
+              caption={climateKnown ? undefined : "In attesa Shelly"} active={climateActive} />
             <Pin area="jaecoo" label="Jaecoo 7" />
           </div>
         </div>

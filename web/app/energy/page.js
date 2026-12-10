@@ -18,7 +18,9 @@ const weatherTests = {
   cloudy: ["Coperto", "cloudy", "day"], rain: ["Pioggia", "rain", "day"],
   storm: ["Temporale", "storm", "day"], fog: ["Nebbia", "fog", "day"],
   snow: ["Neve", "snow", "day"], night: ["Notte serena", "clear", "night"],
-  nightCloudy: ["Coperto di notte", "cloudy", "night"], nightRain: ["Pioggia di notte", "rain", "night"]
+  nightCloudy: ["Coperto di notte", "cloudy", "night"], nightRain: ["Pioggia di notte", "rain", "night"],
+  nightSnow: ["Neve di notte", "snow", "night"], nightStorm: ["Temporale di notte", "storm", "night"],
+  nightFog: ["Nebbia di notte", "fog", "night"]
 };
 
 function readSample(raw) {

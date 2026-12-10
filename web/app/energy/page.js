@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import styles from "./energy.module.css";
 import { useEnergyCloud } from "./use-energy-cloud";
 import PlantFlow from "./plant-flow";
+import EnergyDetails from "./energy-details";
 import EnergyNav from "./energy-nav";
 
 const powerFields = ["pv_power_w", "load_power_w", "grid_import_w", "grid_export_w"];
@@ -13,16 +14,6 @@ const timestampFormat = new Intl.DateTimeFormat("it-IT", {
 const mobileTimestampFormat = new Intl.DateTimeFormat("it-IT", {
   dateStyle: "short", timeStyle: "medium", timeZone: "Europe/Rome"
 });
-const weatherTests = {
-  clear: ["Sereno", "clear", "day"], partly: ["Parzialmente nuvoloso", "partly", "day"],
-  cloudy: ["Coperto", "cloudy", "day"], rain: ["Pioggia", "rain", "day"],
-  storm: ["Temporale", "storm", "day"], fog: ["Nebbia", "fog", "day"],
-  snow: ["Neve", "snow", "day"], night: ["Notte serena", "clear", "night"],
-  nightCloudy: ["Coperto di notte", "cloudy", "night"], nightRain: ["Pioggia di notte", "rain", "night"],
-  nightSnow: ["Neve di notte", "snow", "night"], nightStorm: ["Temporale di notte", "storm", "night"],
-  nightFog: ["Nebbia di notte", "fog", "night"]
-};
-
 function readSample(raw) {
   const data = JSON.parse(raw);
   if (data?.schema_version !== 1 || data.source !== "afore_solarman_v5" ||
@@ -66,18 +57,13 @@ export default function EnergyPage() {
 function EnergyDashboard({ cloud }) {
   const [snapshot, setSnapshot] = useState(null);
   const [weather, setWeather] = useState(null);
-  const [weatherTest, setWeatherTest] = useState("");
+  const [detail, setDetail] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const remote = cloud.reading?.sample;
   const sample = remote ?? snapshot;
   const measurements = sample?.measurements ?? {};
   const stale = remote && Date.now() - Date.parse(remote.sample_timestamp) > 30000;
-  const selectedWeather = weatherTests[weatherTest];
-  const sceneWeather = selectedWeather
-    ? {label: selectedWeather[0], scene: selectedWeather[1], phase: selectedWeather[2], simulated: true}
-    : weather;
-
   useEffect(() => {
     const controller = new AbortController();
     async function refreshWeather() {
@@ -145,19 +131,14 @@ function EnergyDashboard({ cloud }) {
             : "Le misure compaiono quando arriva un campione."}
         </p>
         <PlantFlow measurements={measurements} current={remote && !stale}
-          timestamp={remote?.sample_timestamp} weather={sceneWeather} tesla={cloud.tesla}
+          timestamp={remote?.sample_timestamp} weather={weather} tesla={cloud.tesla} onSelect={cloud.session ? setDetail : undefined}
           pvCandidate={sample?.mapping?.pv_status === "candidate"} />
       </section>
       <div className={styles.actions}>
+        {cloud.session && <button type="button" onClick={() => setDetail("grid")}>Grafici</button>}
         {cloud.configured && <button type="button" disabled={cloud.pending} onClick={cloud.signOut}>Esci</button>}
       </div>
-      <details className={styles.weatherDiagnostic} onToggle={(event)=>{if(!event.currentTarget.open)setWeatherTest("");}}>
-        <summary>Prova meteo</summary>
-        <label>Condizione della scena <select value={weatherTest} onChange={(event)=>setWeatherTest(event.target.value)}>
-          <option value="">Meteo reale</option>
-          {Object.entries(weatherTests).map(([key,[label]])=><option key={key} value={key}>{label}</option>)}
-        </select></label>
-      </details>
+      {detail && <EnergyDetails area={detail} onClose={() => setDetail(null)} />}
       <section className={styles.import}>
         <div>
           <h2>Apri una lettura Afore</h2>

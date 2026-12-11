@@ -10,6 +10,7 @@ export const series = {
   battery: ["Batteria · scarica", "battery_power_w"],
   batteryCharge: ["Batteria · carica", "battery_power_w", -1],
   tesla: ["Tesla"],
+  jaecoo: ["Jaecoo 7", "jaecoo_power_w"],
   climate: ["Climatizzazione", "climate_power_w"]
 };
 const format = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 2 });
@@ -62,6 +63,7 @@ const detailAreas = {
   home: { title: "Casa", symbol: "⌂", color: "#a7efba", keys: ["home"] },
   battery: { title: "Batteria", symbol: "▣", color: "#e0c3fa", keys: ["battery", "batteryCharge"] },
   tesla: { title: "Tesla", symbol: "↯", color: "#7de6bd", keys: [] },
+  jaecoo: { title: "Jaecoo 7", symbol: "↯", color: "#9ce2c0", keys: ["jaecoo"] },
   climate: { title: "Climatizzazione", symbol: "✧", color: "#76caff", keys: ["climate"] }
 };
 

@@ -12,6 +12,7 @@ from pathlib import Path
 
 from src.afore_reader import AforeBattery, AforeReader, AforeSnapshot
 from src.config import load_config
+from src.shelly_jaecoo import read_jaecoo
 
 
 def snapshot_payload(
@@ -91,6 +92,7 @@ def collect_once(
         reader.close()
     payload = snapshot_payload(sample, pv_register, battery)
     if queue is not None:
+        payload["measurements"].update(read_jaecoo(output.with_name("jaecoo_shelly.json")))
         enqueue_snapshot(queue, payload)
     save_snapshot(output, payload)
     return sample.timestamp_utc

@@ -83,11 +83,15 @@ export default function PlantFlow({ measurements, current, timestamp, weather, t
   const climateKnown = current && Number.isFinite(climatePower) && climatePower >= 0;
   const climateActive = climateKnown && climatePower > 0;
   const vehicleLoad = subtractTesla ? teslaPower : 0;
-  const subtractClimate = climateActive && Number.isFinite(home) && home >= vehicleLoad + climatePower;
-  const displayHome = Number.isFinite(home) ? home - vehicleLoad - (subtractClimate ? climatePower : 0) : null;
-  const houseCaption = subtractClimate
-    ? (subtractTesla ? "Esclusi Tesla e clima" : "Esclusa climatizzazione")
-    : subtractTesla ? "Esclusa Tesla" : undefined;
+  const jaecooPower = measurements.jaecoo_power_w;
+  const jaecooKnown = current && Number.isFinite(jaecooPower) && jaecooPower >= 0;
+  const jaecooActive = jaecooKnown && jaecooPower > 0;
+  const subtractJaecoo = jaecooActive && Number.isFinite(home) && home >= vehicleLoad + jaecooPower;
+  const separateVehicles = vehicleLoad + (subtractJaecoo ? jaecooPower : 0);
+  const subtractClimate = climateActive && Number.isFinite(home) && home >= separateVehicles + climatePower;
+  const displayHome = Number.isFinite(home) ? home - separateVehicles - (subtractClimate ? climatePower : 0) : null;
+  const excluded = [subtractTesla && "Tesla", subtractJaecoo && "Jaecoo", subtractClimate && "clima"].filter(Boolean);
+  const houseCaption = excluded.length ? "Al netto di " + excluded.join(", ") : undefined;
   const hasGrid = Number.isFinite(imported) && Number.isFinite(exported);
   const importing = hasGrid && imported > 0 && exported === 0;
   const exporting = hasGrid && exported > 0 && imported === 0;
@@ -116,9 +120,9 @@ export default function PlantFlow({ measurements, current, timestamp, weather, t
           <div className={styles.houseLights} aria-hidden="true"><span /><span /><span /></div>
           <svg className={styles.flowOverlay} viewBox="0 0 1000 1250" aria-hidden="true">
             <Flow area="battery" active={batteryActive} reverse={battery > 0} />
-          <Flow area="charging" active={teslaActive} connected={showTesla} />
+          <Flow area="charging" active={teslaActive || jaecooActive} connected={showTesla} />
           <Flow area="tesla" active={teslaActive} connected={showTesla} />
-            <Flow area="jaecoo" />
+            <Flow area="jaecoo" active={jaecooActive} />
             <Flow area="climate" active={climateActive} />
             <Flow area="solar" active={solarActive} />
             <Flow area="home" active={homeActive} />
@@ -146,7 +150,8 @@ export default function PlantFlow({ measurements, current, timestamp, weather, t
             </svg>
             <Pin onSelect={onSelect} area="climate" label="Clima" value={climateKnown ? climatePower : null}
               caption={climateKnown ? undefined : "In attesa Shelly"} active={climateActive} />
-            <Pin area="jaecoo" label="Jaecoo 7" />
+            <Pin area="jaecoo" label="Jaecoo 7" onSelect={onSelect} value={jaecooKnown ? jaecooPower : null}
+              caption={jaecooActive ? "In ricarica" : jaecooKnown ? "Presa a riposo" : "Misura non disponibile"} active={jaecooActive} />
           </div>
         </div>
         {weather?.scene === "fog" && <div className={styles.fogBanks} aria-hidden="true" />}

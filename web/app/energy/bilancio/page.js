@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { readLedgerSeed, readTeslaChargeHistory, readTeslaOdometer, useEnergyCloud } from "../use-energy-cloud";
+import { readEnergyTotals, readLedgerSeed, readTeslaChargeHistory, readTeslaOdometer, useEnergyCloud } from "../use-energy-cloud";
 import EnergyNav from "../energy-nav";
 import styles from "./bilancio.module.css";
-import { calculateMonth, dieselReference, present, recovery, totals } from "./metrics.mjs";
+import { calculateMonth, dieselReference, present, recovery, sum, totals } from "./metrics.mjs";
 
 const sections = ["Riepilogo", "Fotovoltaico", "Bollette", "GSE", "Ricariche", "Parametri"];
 const euro = new Intl.NumberFormat("it-IT", {style:"currency", currency:"EUR"});
@@ -75,6 +75,10 @@ function Ledger({storageKey,cloudEnabled}) {
   const [notice,setNotice] = useState("");
   const [odometer, setOdometer] = useState([]);
   const [teslaSessions,setTeslaSessions] = useState([]);
+  const [fuel, setFuel] = useState(null);
+  const [jaecoo, setJaecoo] = useState(null);
+  const selectedYear = month.slice(0, 4);
+  const jaecooYears = scope === "all" ? [...new Set([selectedYear, ...Object.keys(data?.months ?? {}).map(key=>key.slice(0,4))])].sort().join(",") : selectedYear;
   const touch=useRef(null);
   useEffect(()=>{
     try { setData(JSON.parse(localStorage.getItem(storageKey)) ?? {months:{},params:defaults,rates:{},sessions:[],places:{casa:"home",lidl:"free"},headings:[]}); }
@@ -99,6 +103,26 @@ function Ledger({storageKey,cloudEnabled}) {
     }).catch(() => { if (active) setOdometer(null); });
     return ()=>{active=false;};
   },[cloudEnabled,storageKey]);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/diesel-reference", { signal:controller.signal }).then(response => response.ok ? response.json() : null)
+      .then(value => {
+        if (!controller.signal.aborted && present(value?.price)) setFuel(value);
+      }).catch(() => {});
+    return () => controller.abort();
+  }, []);
+  useEffect(() => {
+    if (!cloudEnabled) return;
+    const controller = new AbortController();
+    Promise.all(jaecooYears.split(",").map(year => readEnergyTotals(controller.signal, year, "year")))
+      .then(groups => {
+        if (!controller.signal.aborted) setJaecoo({ key:jaecooYears, rows:groups.flat() });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setJaecoo({ key:jaecooYears, error:true });
+      });
+    return () => controller.abort();
+  }, [cloudEnabled,jaecooYears]);
   function save(next,message="Salvato su questo dispositivo.") {
     try { localStorage.setItem(storageKey,JSON.stringify(next)); setData(next); setNotice(message); }
     catch { setNotice("Salvataggio locale non riuscito."); }
@@ -125,10 +149,32 @@ function Ledger({storageKey,cloudEnabled}) {
   const allCharges = byMonth.get(month) ?? [];
   const latestMonth = ledgerMonth.format(new Date());
   const history = [...new Set([...Object.keys(data.months), ...byMonth.keys(), month])].sort().map(key => ({
-    month: key, ...calculateMonth(data.months[key] ?? {}, effectiveParams(data, key), byMonth.get(key) ?? [], session => price(session, data)),
+    month: key, ...calculateMonth(data.months[key] ?? {}, effectiveParams(data, key), byMonth.get(key) ?? [],
+      session => price(session, data), key === latestMonth ? fuel?.price : undefined),
   }));
   const selectedMonths = history.filter(row => scope === "all" || (scope === "year" ? row.month.startsWith(month.slice(0, 4)) : row.month === month));
   const metrics = totals(selectedMonths);
+  const billRows = selectedMonths.filter(row => present(row.bill) && present(row.baseline));
+  const billActual = billRows.filter(row => row.billActual).length;
+  const unitRows = selectedMonths.filter(row => row.use > 0 && present(row.net) && present(row.baseline));
+  const unitUse = sum(unitRows.map(row => row.use));
+  const vehicleRows = selectedMonths.filter(row => row.distance > 0 && present(row.chargingCost) && present(row.dieselCost));
+  const vehicleDistance = sum(vehicleRows.map(row => row.distance));
+  const historicalFuel = monthData.historicalDiesel ?? monthData.source?.[24];
+  const comparisonFuel = effective.diesel ?? (historicalFuel > 0 ? historicalFuel : (month === latestMonth ? fuel?.price : null) ?? dieselReference.price);
+  const dieselUnit = effective.dieselConsumption > 0 ? comparisonFuel * effective.dieselConsumption / 100 : null;
+  const jaecooRows = (jaecoo?.key === jaecooYears ? jaecoo.rows ?? [] : []).flatMap(row => {
+    const key = row.bucket.slice(0,7);
+    if (scope === "month" && key !== month) return [];
+    const energy = row.measurements?.jaecoo;
+    const rate = effectiveParams(data, key).buy;
+    return present(energy) ? [{ energy, cost:present(rate) ? energy*rate : null }] : [];
+  });
+  const independenceRows = selectedMonths.filter(row=>row.use>0 && present(row.buy));
+  const use = sum(independenceRows.map(row=>row.use));
+  const imported = sum(independenceRows.map(row=>row.buy));
+  const liveFuelUsed = fuel && selectedMonths.some(row=>row.month===latestMonth && row.dieselReferenceUsed);
+  const referenceUsed = selectedMonths.some(row=>row.dieselReferenceUsed && (row.month!==latestMonth || !fuel));
   const costPer100 = (distance, cost) => {
     const comparable = selectedMonths.filter(row => row[distance] > 0 && present(row[cost]));
     const km = comparable.reduce((total,row)=>total+row[distance],0);
@@ -193,6 +239,33 @@ function Ledger({storageKey,cloudEnabled}) {
     }}>
       {tab===0 && <>
         <div className={styles.period} aria-label="Periodo del bilancio">{[["month","Mese"],["year","Anno"],["all","Tutto lo storico"]].map(([value,label]) => <button key={value} aria-pressed={scope===value} onClick={()=>setScope(value)}>{label}</button>)}</div>
+        <div className={styles.comparisonGrid}>
+          <Comparison title={scope === "month" ? "Bolletta del mese" : "Bollette del periodo"}
+            actual={sum(billRows.map(row=>row.bill))} baseline={sum(billRows.map(row=>row.baseline))}
+            actualLabel="Con fotovoltaico" baselineLabel="Senza fotovoltaico"
+            actualSource={billRows.length ? billActual === billRows.length ? "Da bolletta" : billActual === 0 ? "Calcolata dal prelievo" : `${billActual} da bolletta · ${billRows.length-billActual} stimate` : null}
+            baselineSource="Stima: consumi × tariffa" coverage={billRows.length} count={selectedMonths.length} />
+          <Comparison title="Costo per kWh consumato" unit="€/kWh"
+            actual={unitUse ? sum(unitRows.map(row=>row.net))/unitUse : null}
+            baseline={unitUse ? sum(unitRows.map(row=>row.baseline))/unitUse : null}
+            actualLabel="Con fotovoltaico" baselineLabel="Senza fotovoltaico"
+            actualSource="Bolletta meno ricavi GSE, per kWh consumato" baselineSource="Stima sulla tariffa di acquisto"
+            coverage={unitRows.length} count={selectedMonths.length} />
+          <Comparison title="Tesla · costo per km" unit="€/km"
+            actual={vehicleDistance ? sum(vehicleRows.map(row=>row.chargingCost))/vehicleDistance : null}
+            baseline={vehicleDistance ? sum(vehicleRows.map(row=>row.dieselCost))/vehicleDistance : scope === "month" ? dieselUnit : null}
+            actualLabel="Tesla" baselineLabel="Auto a gasolio"
+            actualSource={vehicleRows.some(row=>!present(row.km)) ? "Ricariche e km in parte stimati" : "Costi di ricarica sui km registrati"}
+            baselineSource="Stima da l/100 km e prezzo del gasolio" coverage={vehicleRows.length} count={selectedMonths.length} />
+          <article className={styles.comparison}><h2>Jaecoo · ricarica a casa</h2>
+            <strong className={styles.kpiValue}>{money(sum(jaecooRows.map(row=>row.cost)))}</strong>
+            <p>{jaecooRows.some(row=>present(row.cost)) ? "Costo stimato alla tariffa di acquisto" : "Costo da misure Shelly e tariffa di acquisto"}</p>
+            <p>{jaecooRows.length ? `${number.format(sum(jaecooRows.map(row=>row.energy)))} kWh stimati dai campioni`
+              : jaecoo?.key === jaecooYears && jaecoo.error ? "Misure temporaneamente indisponibili" : "Nessun dato disponibile per il periodo"}</p>
+            {jaecooRows.some(row=>!present(row.cost)) && <small>Alcuni mesi sono privi di tariffa.</small>}
+          </article>
+        </div>
+        {use > 0 && <p className={styles.storage}>Quota dei consumi coperta senza prelievo dalla rete: <strong>{number.format(Math.max(0, Math.min(1, 1-imported/use))*100)}%</strong> nei mesi con entrambe le letture.</p>}
         <Report title="Fotovoltaico" main="Risparmio con FV" field="saving" metrics={metrics} rows={selectedMonths}
           amortization={plantRecovery} estimated={selectedMonths.some(row=>present(row.saving)&&row.estimated)} items={[
             ["baseline","Spesa stimata senza FV"],["net","Spesa netta con FV"],["bill","Bolletta"],["gse","Ricavi GSE"],
@@ -208,7 +281,8 @@ function Ledger({storageKey,cloudEnabled}) {
             ["chargingCost","Spesa totale ricariche"],["knownSessionCost","Costi delle sessioni note"],["dieselCost","Spesa stimata a gasolio"],
             ["evPer100","Tesla · costo ogni 100 km"],["dieselPer100","Gasolio · costo ogni 100 km"],
           ]}/>
-        {selectedMonths.some(row=>row.dieselReferenceUsed) && <p className={styles.storage}>Gasolio self in Veneto {number.format(dieselReference.price)} €/l · rilevazione del {dieselReference.date}. <a href="https://prezzomediocarburanti.it/regioni/veneto/">Fonte</a></p>}
+        {liveFuelUsed && <p className={styles.storage}>Gasolio self in Veneto {fuel.price.toLocaleString("it-IT")} €/l · {fuel.date.split("-").reverse().join("/")} · Media calcolata sui <a href="https://www.mimit.gov.it/index.php/it/open-data/elenco-dataset/carburanti-prezzi-praticati-e-anagrafica-degli-impianti">dati MIMIT</a>.</p>}
+        {referenceUsed && <p className={styles.storage}>Gasolio self di riferimento {dieselReference.price.toLocaleString("it-IT")} €/l · rilevazione del {dieselReference.date}. <a href="https://prezzomediocarburanti.it/regioni/veneto/">Fonte</a></p>}
         <p className={styles.storage}>Il capitale FV è al netto della detrazione nominale. La previsione usa la media dei mesi chiusi disponibili negli ultimi 12 mesi, con almeno tre mesi di dati confrontabili.</p>
         {series.some(item=>present(item.value))&&<section className={styles.card}><h2>Risparmio mensile</h2><div className={styles.graph}>
           {series.map(item=><button type="button" className={styles.graphMonth} key={item.date} onClick={()=>setMonth(item.date)} aria-label={`${item.date}: ${money(item.value)}`} aria-pressed={month===item.date}>
@@ -265,6 +339,21 @@ function Ledger({storageKey,cloudEnabled}) {
     </section>
     <EnergyNav current="balance" />
   </main>;
+}
+
+function Comparison({title, actual, baseline, unit, actualLabel, baselineLabel, actualSource, baselineSource, coverage, count}) {
+  const show = value => !present(value) ? "—" : unit
+    ? `${value.toLocaleString("it-IT", {maximumFractionDigits: 3, minimumFractionDigits: 3})} ${unit}` : money(value);
+  const delta = present(actual) && present(baseline) ? baseline - actual : null;
+  return <article className={styles.comparison}>
+    <h2>{title}</h2>
+    <dl>{[[actualLabel,actual,actualSource],[baselineLabel,baseline,baselineSource]].map(([label,value,source]) =>
+      <div key={label}><dt>{label}</dt><dd>{show(value)}</dd>{source && <small>{source}</small>}</div>)}</dl>
+    <p className={styles.delta} data-negative={delta < 0}>
+      {present(delta) ? <><strong>{show(Math.abs(delta))}</strong> {delta < 0 ? "in più" : "risparmiati"}</> : "Confronto non disponibile"}
+    </p>
+    {coverage < count && <small>{coverage} di {count} mesi confrontabili</small>}
+  </article>;
 }
 
 function Report({title, main, field, metrics, rows, amortization, estimated, items}) {

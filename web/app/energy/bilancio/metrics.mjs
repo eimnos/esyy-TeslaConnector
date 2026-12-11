@@ -1,7 +1,7 @@
 export const present = value => typeof value === "number" && Number.isFinite(value);
 export const dieselReference = { price: 2.159, date: "10/12/2026" };
 
-export function calculateMonth(item, params, sessions, sessionPrice) {
+export function calculateMonth(item, params, sessions, sessionPrice, reference = dieselReference.price) {
   const baseline = present(item.use) && present(params.buy) ? item.use * params.buy : null;
   const bill = item.bill ?? (present(item.buy) && present(params.buy) ? item.buy * params.buy : null);
   const gse = item.gse ?? (present(item.sold) && present(params.sell) ? item.sold * params.sell : null);
@@ -13,12 +13,12 @@ export function calculateMonth(item, params, sessions, sessionPrice) {
   const knownSessionCost = sum(prices);
   const historicalDiesel = item.historicalDiesel ?? item.source?.[24];
   const estimatedKm = item.estimatedKm ?? item.source?.[23];
-  const dieselPrice = params.diesel ?? (present(historicalDiesel) && historicalDiesel > 0 ? historicalDiesel : dieselReference.price);
+  const dieselPrice = params.diesel ?? (present(historicalDiesel) && historicalDiesel > 0 ? historicalDiesel : reference);
   const distance = item.km ?? estimatedKm;
   const dieselCost = present(distance) && params.dieselConsumption > 0
     ? distance * params.dieselConsumption * dieselPrice / 100 : null;
   return {
-    ...item, estimatedKm, distance, baseline, bill, gse, net,
+    ...item, estimatedKm, distance, baseline, bill, gse, net, billActual: present(item.bill),
     saving: present(baseline) && present(net) ? baseline - net : null,
     estimated: !present(item.bill) || !present(item.gse),
     chargingCost, knownSessionCost, missingPrices, dieselCost,

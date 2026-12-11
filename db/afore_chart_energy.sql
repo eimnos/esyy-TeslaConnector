@@ -27,12 +27,19 @@ as $$
       ('solar', 'pv_power_w', 1), ('home', 'load_power_w', 1),
       ('grid', 'grid_import_w', 1), ('export', 'grid_export_w', 1),
       ('battery', 'battery_power_w', 1), ('batteryCharge', 'battery_power_w', -1),
-      ('climate', 'climate_power_w', 1)
+      ('climate', 'climate_power_w', 1), ('jaecoo', 'jaecoo_power_w', 1)
     ) as metric(name, field, sign)
     where seconds > 0 and seconds <= 25
       and jsonb_typeof(m -> metric.field) = 'number'
       and jsonb_typeof(previous -> metric.field) = 'number'
     group by 1, 2
+    union all
+    select date_trunc(resolution, stamp at time zone 'Europe/Rome')::date,
+      'soc', avg((m ->> 'battery_soc_pct')::numeric)
+    from samples
+    where jsonb_typeof(m -> 'battery_soc_pct') = 'number'
+      and (m ->> 'battery_soc_pct')::numeric between 0 and 100
+    group by 1
   )
   select period, jsonb_object_agg(name, kwh) from energy group by period order by period;
 $$;

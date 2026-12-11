@@ -65,6 +65,20 @@ function EnergyDashboard({ cloud }) {
   const measurements = sample?.measurements ?? {};
   const stale = remote && Date.now() - Date.parse(remote.sample_timestamp) > 30000;
   useEffect(() => {
+    const orientation = window.screen.orientation;
+    if (!window.matchMedia("(pointer: coarse)").matches || !orientation?.lock) return;
+    let active = true;
+    let locked = false;
+    orientation.lock("portrait-primary").then(() => {
+      if (active) locked = true;
+      else orientation.unlock?.();
+    }).catch(() => {});
+    return () => {
+      active = false;
+      if (locked) orientation.unlock?.();
+    };
+  }, []);
+  useEffect(() => {
     const controller = new AbortController();
     async function refreshWeather() {
       if (document.visibilityState === "hidden") return;

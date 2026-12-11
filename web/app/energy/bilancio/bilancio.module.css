@@ -31,3 +31,12 @@
 .page .graphMonth[aria-pressed=true]{background:#284e3f}
 .session{border-color:#406a5a}
 .status:empty{display:none}
+.comparisonGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem;margin-bottom:1rem}
+.comparison{min-width:0;background:#19382e;border:1px solid #406a5a;border-radius:16px;padding:clamp(.85rem,3vw,1.3rem)}
+.comparison h2{margin:0 0 .75rem;font-size:1.04rem}
+.comparison dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;margin:0}
+.comparison dt,.comparison small,.comparison p{color:#b9d9c9;font-size:.81rem}
+.comparison dd,.kpiValue{margin:.25rem 0;font-size:clamp(1.05rem,3vw,1.44rem);font-weight:700}
+.comparison .delta{margin:.85rem 0 .3rem;padding:.45rem .65rem;background:#112b25;border-radius:.5rem;color:#a7efba}
+.comparison .delta[data-negative=true]{color:#ffcca7}
+@media(max-width:620px){.comparisonGrid{grid-template-columns:minmax(0,1fr)}}

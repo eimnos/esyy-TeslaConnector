@@ -11,6 +11,7 @@ const windows = { day: [0, 1440], morning: [0, 720], afternoon: [720, 1440] };
 const hour = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Rome", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const kw = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 2 });
 const monthLabel = new Intl.DateTimeFormat("it-IT", { month: "short", timeZone: "UTC" });
+const gridAlertKw = 6;
 
 function minuteOfDay(t) {
   const [hours, minutes, seconds] = hour.format(t).split(":").map(Number);
@@ -79,6 +80,23 @@ export default function EnergyCharts() {
   const x = minute => 45 + (minute - start) / (end - start) * 535;
   const step = (end - start) / 4;
   const zoomed = end - start < domain[1] - domain[0] - 0.01;
+  const gridPeaks = useMemo(() => {
+    const peaks = [];
+    let peak = null;
+    let previous = null;
+    for (const point of daily ? lines.find(line => line.key === "grid")?.points ?? [] : []) {
+      if (peak && (point.value <= gridAlertKw || point.t - previous.t > 25000)) {
+        peaks.push(peak);
+        peak = null;
+      }
+      if (point.value > gridAlertKw && (!peak || point.value > peak.value)) peak = point;
+      previous = point;
+    }
+    if (peak) peaks.push(peak);
+    return peaks;
+  }, [daily, lines]);
+  const visiblePeaks = gridPeaks.filter(point => point.minute >= start && point.minute <= end);
+  const recentPeak = gridPeaks.findLast(point => point.minute >= domain[0] && point.minute <= domain[1]);
 
   function moveCursor(event) {
     if (pinch.current) return;
@@ -143,6 +161,11 @@ export default function EnergyCharts() {
           <button type="button" aria-label="Sposta verso dopo" disabled={!zoomed || end>=domain[1]-0.01} onClick={() => setWindow(start+step*2, 0, end-start)}>→</button>
           <button type="button" disabled={!zoomed} onClick={resetView}>Azzera zoom</button>
         </div>
+        {recentPeak && <div className={styles.chartZoom}>
+          <button type="button" onClick={() => setWindow(recentPeak.minute, .5, 6)}>
+            Ultimo superamento · {recentPeak.value.toLocaleString("it-IT",{maximumFractionDigits:3})} kW · {hour.format(recentPeak.t)}
+          </button>
+        </div>}
         <svg className={styles.explorerChart} data-zoomed={zoomed} viewBox="0 0 600 310" onPointerDown={event => {
           if (!zoomed || !event.isPrimary) return moveCursor(event);
           pan.current = { id:event.pointerId, x:event.clientX, start, span:end-start };
@@ -185,6 +208,7 @@ export default function EnergyCharts() {
           {showEnergy && <text x="6" y="12">{unit}</text>}
           {showSoc && <text x="585" y="12" style={{ fill: colors.soc }}>%</text>}
           <g clipPath="url(#energy-plot)">
+          {visiblePeaks.length > 0 && <path d={`M45 ${276-gridAlertKw/max*256}H580`} stroke="#ffac85" strokeDasharray="5 4" opacity=".8" />}
           {lines.map(({ key, points }, lineIndex) => daily || key === "soc" ? <g key={key}><path fill="none" stroke={colors[key]} strokeWidth="2"
             d={points.map((point, index) => {
               const previous = points[index - 1];
@@ -197,6 +221,8 @@ export default function EnergyCharts() {
               return <rect key={key+point.minute} x={x(point.minute) + (lineIndex - lines.length/2)*width}
                 y={276-height} width={width*.86} height={height} fill={colors[key]}/>;
             }))}
+          {visiblePeaks.map(point => <circle key={point.t} cx={x(point.minute)} cy={Math.max(23,276-point.value/max*256)}
+            r="3.5" fill="#ffac85" stroke="#102b24" strokeWidth="1"><title>{hour.format(point.t)} · {point.value.toLocaleString("it-IT",{maximumFractionDigits:3})} kW</title></circle>)}
           {cursor !== null && <path d={`M${x(cursor)} 20V276`} stroke="#eee" strokeDasharray="4 4" />}
           </g>
         </svg>

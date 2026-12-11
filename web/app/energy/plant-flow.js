@@ -6,6 +6,7 @@ const powerFormat = new Intl.NumberFormat("it-IT", {
   maximumFractionDigits: 3
 });
 const clockFormat = new Intl.DateTimeFormat("it-IT", { timeStyle: "short", timeZone: "Europe/Rome" });
+const sampleToleranceMs = 20_000;
 const precipitation = Array.from({length: 42}, (_, i) => ({
   "--x": `${5 + (i * 37) % 91}%`,
   "--y": `${19 + (i * 43) % 80}%`,
@@ -78,7 +79,7 @@ export default function PlantFlow({ measurements, current, timestamp, weather, t
   const teslaObserved = showTesla ? Date.parse(tesla.observed_at) : NaN;
   const homeObserved = Date.parse(timestamp);
   const subtractTesla = Boolean(current && teslaActive && Number.isFinite(home) && home >= teslaPower &&
-    homeObserved >= teslaObserved && homeObserved <= teslaUntil);
+    homeObserved + sampleToleranceMs >= teslaObserved && homeObserved <= teslaUntil);
   const climatePower = measurements.climate_power_w;
   const climateKnown = current && Number.isFinite(climatePower) && climatePower >= 0;
   const climateActive = climateKnown && climatePower > 0;
@@ -87,7 +88,7 @@ export default function PlantFlow({ measurements, current, timestamp, weather, t
   const lastJaecooAt = Date.parse(lastJaecoo?.sample_timestamp);
   const jaecooAge = Date.now() - lastJaecooAt;
   const sampleGap = homeObserved - lastJaecooAt;
-  const jaecooRecent = current && sampleGap > 0 && sampleGap <= 20000 && jaecooAge <= 20000;
+  const jaecooRecent = current && sampleGap > 0 && sampleGap <= sampleToleranceMs && jaecooAge <= sampleToleranceMs;
   const jaecooPower = Number.isFinite(liveJaecoo) ? liveJaecoo
     : jaecooRecent ? lastJaecoo.sample.measurements.jaecoo_power_w : null;
   const jaecooKnown = current && Number.isFinite(jaecooPower) && jaecooPower >= 0;

@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 
 const root = "https://www.mimit.gov.it/images/exportCSV/";
 const veneto = new Set(["BL", "PD", "RO", "TV", "VE", "VI", "VR"]);
+const secondary = "https://prezzomediocarburanti.it/regioni/veneto/";
+const cacheHeaders = { "Cache-Control": "public, s-maxage=21600, stale-while-revalidate=21600" };
 
 function csv(text) {
   const [stamp, header, ...rows] = text.trim().split(/\r?\n/);
@@ -13,7 +15,7 @@ function csv(text) {
 export async function GET() {
   try {
     const [stations, prices] = await Promise.all(["anagrafica_impianti_attivi.csv", "prezzo_alle_8.csv"].map(async name => {
-      const response = await fetch(root + name, { cache: "no-store", signal: AbortSignal.timeout(8000) });
+      const response = await fetch(root + name, { cache: "no-store", signal: AbortSignal.timeout(5000) });
       if (!response.ok) throw new Error("Estrazione MIMIT indisponibile");
       return csv(await response.text());
     }));
@@ -27,8 +29,20 @@ export async function GET() {
     if (values.size < 10) throw new Error("Estrazione MIMIT incompleta");
     const price = [...values.values()].reduce((sum, value) => sum + value, 0) / values.size;
     return NextResponse.json({ date: prices.date, price: Math.round(price * 1000) / 1000, stations: values.size },
-      { headers: { "Cache-Control": "public, s-maxage=21600, stale-while-revalidate=21600" } });
+      { headers: cacheHeaders });
   } catch {
-    return NextResponse.json({ error: "Prezzo medio temporaneamente indisponibile" }, { status: 503 });
+    try {
+      const response = await fetch(secondary, { cache: "no-store", signal: AbortSignal.timeout(5000) });
+      if (!response.ok) throw new Error("Rilevazione indisponibile");
+      const plain = (await response.text()).replace(/<[^>]*>/g, " ").replace(/&nbsp;/gi, " ").replace(/\s+/g, " ");
+      const date = plain.match(/Rilevazione MIMIT del (\d{2})\/(\d{2})\/(\d{4})/i);
+      const value = plain.match(/gasolio a (\d+[,.]\d{3})\s*(?:€|&euro;|&#8364;)\/litro/i);
+      if (!date || !value) throw new Error("Rilevazione non riconosciuta");
+      return NextResponse.json({
+        date: `${date[3]}-${date[2]}-${date[1]}`, price: Number(value[1].replace(",", ".")), source: secondary,
+      }, { headers: cacheHeaders });
+    } catch {
+      return NextResponse.json({ error: "Prezzo medio temporaneamente indisponibile" }, { status: 503 });
+    }
   }
 }

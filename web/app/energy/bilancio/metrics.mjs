@@ -1,5 +1,5 @@
 export const present = value => typeof value === "number" && Number.isFinite(value);
-export const dieselReference = { price: 2.159, date: "10/12/2026" };
+export const dieselReference = { price: 2.157, date: "11/12/2026" };
 
 export function calculateMonth(item, params, sessions, sessionPrice, reference = dieselReference.price) {
   const baseline = present(item.use) && present(params.buy) ? item.use * params.buy : null;

@@ -281,7 +281,7 @@ function Ledger({storageKey,cloudEnabled}) {
             ["chargingCost","Spesa totale ricariche"],["knownSessionCost","Costi delle sessioni note"],["dieselCost","Spesa stimata a gasolio"],
             ["evPer100","Tesla · costo ogni 100 km"],["dieselPer100","Gasolio · costo ogni 100 km"],
           ]}/>
-        {liveFuelUsed && <p className={styles.storage}>Gasolio self in Veneto {fuel.price.toLocaleString("it-IT")} €/l · {fuel.date.split("-").reverse().join("/")} · Media calcolata sui <a href="https://www.mimit.gov.it/index.php/it/open-data/elenco-dataset/carburanti-prezzi-praticati-e-anagrafica-degli-impianti">dati MIMIT</a>.</p>}
+        {liveFuelUsed && <p className={styles.storage}>Gasolio self in Veneto {fuel.price.toLocaleString("it-IT")} €/l · {fuel.date.split("-").reverse().join("/")} · <a href={fuel.source || "https://www.mimit.gov.it/index.php/it/open-data/elenco-dataset/carburanti-prezzi-praticati-e-anagrafica-degli-impianti"}>{fuel.source ? "Rilevazione MIMIT ripubblicata" : "Media calcolata sui dati MIMIT"}</a>.</p>}
         {referenceUsed && <p className={styles.storage}>Gasolio self di riferimento {dieselReference.price.toLocaleString("it-IT")} €/l · rilevazione del {dieselReference.date}. <a href="https://prezzomediocarburanti.it/regioni/veneto/">Fonte</a></p>}
         <p className={styles.storage}>Il capitale FV è al netto della detrazione nominale. La previsione usa la media dei mesi chiusi disponibili negli ultimi 12 mesi, con almeno tre mesi di dati confrontabili.</p>
         {series.some(item=>present(item.value))&&<section className={styles.card}><h2>Risparmio mensile</h2><div className={styles.graph}>

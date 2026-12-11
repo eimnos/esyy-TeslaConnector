@@ -98,13 +98,15 @@ export function useEnergyCloud() {
         void refreshTesla();
         const result = await client.from("afore_telemetry_samples")
           .select("sample,sample_timestamp").eq("site_id", siteId).eq("source", "afore_solarman_v5")
-          .order("sample_timestamp", { ascending: false }).limit(1).maybeSingle();
+          .order("sample_timestamp", { ascending: false }).limit(4);
         if (!active) return;
         if (result.error) {
           setReading({ userId, state: "error" });
-        } else if (result.data) {
-          const { sample, sample_timestamp } = result.data;
-          setReading({ userId, state: "ready", sample: { ...sample, sample_timestamp } });
+        } else if (result.data.length) {
+          const { sample, sample_timestamp } = result.data[0];
+          const lastJaecoo = result.data.slice(1).find(row =>
+            Number.isFinite(row.sample?.measurements?.jaecoo_power_w));
+          setReading({ userId, state: "ready", sample: { ...sample, sample_timestamp }, lastJaecoo });
         } else {
           setReading({ userId, state: "empty" });
         }

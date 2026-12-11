@@ -116,7 +116,8 @@ function EnergyDashboard({ cloud }) {
           </div>
         </header>
         <PlantFlow measurements={measurements} current={remote && !stale}
-          timestamp={remote?.sample_timestamp} weather={weather} tesla={cloud.tesla} onSelect={setDetail} />
+          timestamp={remote?.sample_timestamp} weather={weather} tesla={cloud.tesla}
+          lastJaecoo={cloud.reading?.lastJaecoo} onSelect={setDetail} />
       </section>
       {detail && <EnergyDetails area={detail} onClose={() => setDetail(null)}
         sample={sample} tesla={cloud.tesla} historical={Boolean(cloud.session)} />}

@@ -13,3 +13,21 @@
 .track span[data-negative=true]{background:#b16f57}
 .missing{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:12px 0;color:#315d4d}
 @media(max-width:480px){.hero{gap:9px}.hero small{font-size:.72rem}.hero span{font-size:.86rem}.page .graphMonth{grid-template-rows:66px auto}.track{height:66px}}
+.page{min-height:100dvh;margin:0 auto;padding:calc(env(safe-area-inset-top) + 1.6rem) clamp(12px,4vw,36px) 100px;background:#102b24;color:#eef9f4}
+.header .brand,.status,.storage,.missing,.storage a{color:#b9d9c9}
+.menu{background:#102b24}
+.page button{background:#193d32;color:#e8f7ef;border-color:#58796b}
+.menu button[aria-current],.period button[aria-pressed=true]{background:#a7efba;color:#102b24;border-color:#a7efba}
+.card,.report{background:#19382e;border:1px solid #406a5a;border-radius:16px}
+.report{padding:clamp(.75rem,3vw,1.3rem);margin-bottom:1rem}
+.report h2{margin:0 0 .65rem;font-size:1.15rem}
+.report .hero{border-radius:12px}
+.period{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:1rem}
+.reportMetrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:.9rem;margin:0}
+.reportMetrics dt,.reportMetrics small{color:#b9d9c9;font-size:.8rem}
+.reportMetrics dd{font-size:clamp(1rem,3vw,1.4rem);font-weight:650;margin:.15rem 0 0}
+.page input,.page select{background:#112b25;color:#effaf1;border-color:#58796b;color-scheme:dark}
+.track{background:#112b25}
+.page .graphMonth[aria-pressed=true]{background:#284e3f}
+.session{border-color:#406a5a}
+.status:empty{display:none}

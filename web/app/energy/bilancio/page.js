@@ -5,6 +5,7 @@ import Link from "next/link";
 import { readLedgerSeed, readTeslaChargeHistory, readTeslaOdometer, useEnergyCloud } from "../use-energy-cloud";
 import EnergyNav from "../energy-nav";
 import styles from "./bilancio.module.css";
+import { calculateMonth, dieselReference, present, recovery, totals } from "./metrics.mjs";
 
 const sections = ["Riepilogo", "Fotovoltaico", "Bollette", "GSE", "Ricariche", "Parametri"];
 const euro = new Intl.NumberFormat("it-IT", {style:"currency", currency:"EUR"});
@@ -16,13 +17,12 @@ const entries = {
   GSE: [["gseKwh","Energia riconosciuta (kWh)"],["gse","Ricavo effettivo (€)"]]
 };
 const defaults = {cost:null,deduction:50,buy:null,sell:null};
-const present = value => typeof value === "number" && Number.isFinite(value);
 const ledgerDate = new Intl.DateTimeFormat("it-IT", { dateStyle: "short", timeZone: "Europe/Rome" });
 const ledgerMonth = new Intl.DateTimeFormat("sv-SE", { year: "numeric", month: "2-digit", timeZone: "Europe/Rome" });
 const money = x => present(x) ? euro.format(x) : "—";
 
 function importedMonth(row) {
-  return {...Object.fromEntries(Object.entries({use:2,buy:3,sold:4,billKwh:11,bill:12,gseKwh:14,gse:15,ev:18,suc:19,evCost:20,sucCost:21,km:22}).map(([key,index])=>[key,present(row[index])?row[index]:null])),source:row};
+  return {...Object.fromEntries(Object.entries({use:2,buy:3,sold:4,billKwh:11,bill:12,gseKwh:14,gse:15,ev:18,suc:19,evCost:20,sucCost:21,km:22,estimatedKm:23,historicalDiesel:24}).map(([key,index])=>[key,present(row[index])?row[index]:null])),source:row};
 }
 
 function balance(item, params) {
@@ -71,6 +71,7 @@ function Ledger({storageKey,cloudEnabled}) {
   const [data,setData] = useState(null);
   const [month,setMonth] = useState(() => new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Rome",year:"numeric",month:"2-digit"}).format(new Date()));
   const [tab,setTab] = useState(0);
+  const [scope,setScope] = useState("month");
   const [notice,setNotice] = useState("");
   const [odometer, setOdometer] = useState([]);
   const [teslaSessions,setTeslaSessions] = useState([]);
@@ -110,20 +111,34 @@ function Ledger({storageKey,cloudEnabled}) {
   const knownDistance = oldestDistance && newestDistance !== oldestDistance &&
     newestDistance.odometer_km >= oldestDistance.odometer_km;
   const effective=effectiveParams(data,month);
-  const thisBalance=balance(monthData,effective);
-  const months=Object.keys(data.months).filter(key=>key<=month);
-  const aggregate=months.map(key=>balance(data.months[key],effectiveParams(data,key))).filter(value=>present(value?.savings));
-  const recovered=aggregate.length ? aggregate.reduce((a,b)=>a+b.savings,0) : null;
-  const net=present(effective.cost) ? effective.cost*(1-effective.deduction/100):null;
   const series=Object.keys(data.months).sort().slice(-12).map(date=>({date,value:balance(data.months[date],effectiveParams(data,date))?.savings}));
   const scale=Math.max(1,...series.map(item=>Math.abs(item.value ?? 0)));
   const missing=[!present(monthData.bill)&&"Importo bolletta",!present(monthData.gse)&&"Ricavo GSE"].filter(Boolean);
   const charges = new Map((teslaSessions ?? []).map(session => [session.id, session]));
   for (const session of data.sessions) charges.set(session.id, session);
-  const allCharges = [...charges.values()].filter(session => session.date.slice(0,7) === month);
+  const byMonth = new Map();
+  for (const session of charges.values()) {
+    const key = session.date.slice(0, 7);
+    if (!byMonth.has(key)) byMonth.set(key, []);
+    byMonth.get(key).push(session);
+  }
+  const allCharges = byMonth.get(month) ?? [];
+  const latestMonth = ledgerMonth.format(new Date());
+  const history = [...new Set([...Object.keys(data.months), ...byMonth.keys(), month])].sort().map(key => ({
+    month: key, ...calculateMonth(data.months[key] ?? {}, effectiveParams(data, key), byMonth.get(key) ?? [], session => price(session, data)),
+  }));
+  const selectedMonths = history.filter(row => scope === "all" || (scope === "year" ? row.month.startsWith(month.slice(0, 4)) : row.month === month));
+  const metrics = totals(selectedMonths);
+  const costPer100 = (distance, cost) => {
+    const comparable = selectedMonths.filter(row => row[distance] > 0 && present(row[cost]));
+    const km = comparable.reduce((total,row)=>total+row[distance],0);
+    return km ? comparable.reduce((total,row)=>total+row[cost],0) * 100 / km : null;
+  };
+  const capital = present(effective.cost) ? effective.cost * (1 - effective.deduction / 100) : null;
+  const plantRecovery = recovery(history.filter(row => row.month <= latestMonth), latestMonth, "saving", capital);
+  const carRecovery = recovery(history.filter(row => row.month <= latestMonth), latestMonth, "carSaving", effective.carPremium);
   const toReview=allCharges.filter(session=>price(session,data)===null);
   const reviewed=allCharges.filter(session=>price(session,data)!==null);
-  const chargingTotal=reviewed.length ? reviewed.reduce((sum,s)=>sum+price(s,data),0):null;
   async function importHistory(event) {
     const file=event.target.files?.[0]; event.target.value="";
     if(!file) return;
@@ -166,7 +181,7 @@ function Ledger({storageKey,cloudEnabled}) {
   }
 
   return <main className={styles.page} data-energy-shell lang="it">
-    <header className={styles.header}><div><span className={styles.brand}>ESYY ENERGY</span><h1>Bilancio mensile</h1></div>
+    <header className={styles.header}><div><span className={styles.brand}>ESYY ENERGY</span><h1>Bilancio</h1></div>
       <label>Mese <input type="month" value={month} onChange={event=>event.target.value&&setMonth(event.target.value)} /></label></header>
     <nav className={styles.menu} aria-label="Sezioni bilancio">{sections.map((name,i)=><button key={name} type="button" aria-current={tab===i?"page":undefined} onClick={()=>setTab(i)}>{name}</button>)}</nav>
     <p className={styles.status} role="status">{notice}</p>
@@ -177,25 +192,41 @@ function Ledger({storageKey,cloudEnabled}) {
       touch.current=null;
     }}>
       {tab===0 && <>
-        <div className={styles.hero}><div><span>Risparmio del mese</span><strong>{money(thisBalance?.savings)}</strong><small>{present(thisBalance?.savings) ? (thisBalance.estimated ? "Stima con i dati disponibili" : "Con bolletta e ricavo GSE inseriti") : "Misure o tariffe mancanti"}</small></div>
-          <div className={styles.recovery}><span>Ammortamento</span><strong>{present(recovered)&&net>0?number.format(100*recovered/net)+"%":"—"}</strong><progress aria-label="Quota di ammortamento" value={present(recovered)&&net>0?Math.max(0,Math.min(1,recovered/net)):0} max="1"/><small>{money(recovered)} recuperati su {money(net)}</small></div></div>
-        <div className={styles.kpis}>{[
-          ["Consumo",present(monthData.use)?number.format(monthData.use)+" kWh":"—",""],
-          ["Prelievo",present(monthData.buy)?number.format(monthData.buy)+" kWh":"—",""],
-          ["Immissione",present(monthData.sold)?number.format(monthData.sold)+" kWh":"—",""],
-          ["Ricariche con costo",money(chargingTotal),toReview.length?`${toReview.length} da completare`:""]
-        ].map(([label,value,detail])=><article key={label} className={styles.card}><span>{label}</span><strong>{value}</strong>{detail&&<small>{detail}</small>}</article>)}</div>
+        <div className={styles.period} aria-label="Periodo del bilancio">{[["month","Mese"],["year","Anno"],["all","Tutto lo storico"]].map(([value,label]) => <button key={value} aria-pressed={scope===value} onClick={()=>setScope(value)}>{label}</button>)}</div>
+        <Report title="Fotovoltaico" main="Risparmio con FV" field="saving" metrics={metrics} rows={selectedMonths}
+          amortization={plantRecovery} estimated={selectedMonths.some(row=>present(row.saving)&&row.estimated)} items={[
+            ["baseline","Spesa stimata senza FV"],["net","Spesa netta con FV"],["bill","Bolletta"],["gse","Ricavi GSE"],
+            ["use","Consumo","kWh"],["buy","Prelievo","kWh"],["sold","Immissione","kWh"],
+          ]}/>
+        <Report title="Tesla e gasolio" main="Risparmio sul rifornimento" field="carSaving" metrics={{
+          ...metrics,
+          evPer100:{ value:costPer100("distance","chargingCost"), covered:selectedMonths.filter(row=>row.distance>0&&present(row.chargingCost)).length },
+          dieselPer100:{ value:costPer100("distance","dieselCost"), covered:selectedMonths.filter(row=>row.distance>0&&present(row.dieselCost)).length },
+        }} rows={selectedMonths}
+          amortization={carRecovery} estimated items={[
+            ["km","Distanza registrata","km"],["estimatedKm","Distanza stimata dal foglio","km"],["ledgerEnergy","Ricariche dal foglio","kWh"],["sessionEnergy","Sessioni registrate","kWh"],
+            ["chargingCost","Spesa totale ricariche"],["knownSessionCost","Costi delle sessioni note"],["dieselCost","Spesa stimata a gasolio"],
+            ["evPer100","Tesla · costo ogni 100 km"],["dieselPer100","Gasolio · costo ogni 100 km"],
+          ]}/>
+        {selectedMonths.some(row=>row.dieselReferenceUsed) && <p className={styles.storage}>Gasolio self in Veneto {number.format(dieselReference.price)} €/l · rilevazione del {dieselReference.date}. <a href="https://prezzomediocarburanti.it/regioni/veneto/">Fonte</a></p>}
+        <p className={styles.storage}>Il capitale FV è al netto della detrazione nominale. La previsione usa la media dei mesi chiusi disponibili negli ultimi 12 mesi, con almeno tre mesi di dati confrontabili.</p>
         {series.some(item=>present(item.value))&&<section className={styles.card}><h2>Risparmio mensile</h2><div className={styles.graph}>
           {series.map(item=><button type="button" className={styles.graphMonth} key={item.date} onClick={()=>setMonth(item.date)} aria-label={`${item.date}: ${money(item.value)}`} aria-pressed={month===item.date}>
             <span className={styles.track}><span style={{height:`${present(item.value)?Math.max(4,Math.abs(item.value)/scale*100):0}%`}} data-negative={item.value<0}/></span><span>{item.date.slice(5)}/{item.date.slice(2,4)}</span></button>)}</div></section>}
-        {missing.length>0&&<div className={styles.missing}><strong>Da completare</strong>{missing.map(label=><button key={label} onClick={()=>setTab(label==="Ricavo GSE"?3:2)}>{label} →</button>)}</div>}
-        {monthData.source && <details className={styles.card}><summary>Riga originale del foglio</summary><dl>{data.headings.slice(2).map((label,i)=>label&&monthData.source[i+2]!==""&&monthData.source[i+2]!=null&&<div key={i}><dt>{label}</dt><dd>{typeof monthData.source[i+2]==="number"?number.format(monthData.source[i+2]):monthData.source[i+2]}</dd></div>)}</dl></details>}
+        {scope==="month" && missing.length>0&&<div className={styles.missing}><strong>Da completare</strong>{missing.map(label=><button key={label} onClick={()=>setTab(label==="Ricavo GSE"?3:2)}>{label} →</button>)}</div>}
+        {scope==="month" && monthData.source && <details className={styles.card}><summary>Riga originale del foglio</summary><dl>{data.headings.slice(2).map((label,i)=>label&&monthData.source[i+2]!==""&&monthData.source[i+2]!=null&&<div key={i}><dt>{label}</dt><dd>{typeof monthData.source[i+2]==="number"?number.format(monthData.source[i+2]):monthData.source[i+2]}</dd></div>)}</dl></details>}
         <p className={styles.storage}>Questa versione salva il bilancio nel browser. <button onClick={exportBalance}>Esporta una copia</button></p>
       </>}
       {entries[sections[tab]] && <form className={styles.card} key={sections[tab]+month} onSubmit={e=>{e.preventDefault(); const next={...monthData}; for(const [key] of entries[sections[tab]])next[key]=readNumber(e.currentTarget,key);save({...data,months:{...data.months,[month]:next}});}}>
         <h2>{sections[tab]}</h2><div className={styles.inputs}>{entries[sections[tab]].map(([key,label])=><label key={key}>{label}<input name={key} type="number" step="any" min="0" defaultValue={monthData[key]??""} /></label>)}</div><button>Salva mese</button>
       </form>}
       {tab===4 && <>
+        <form className={styles.card} key={`monthly-car-${month}`} onSubmit={event => {
+          event.preventDefault();
+          const next = { ...monthData };
+          for (const key of ["km", "ev", "totalChargingCost"]) next[key] = readNumber(event.currentTarget, key);
+          save({ ...data, months: { ...data.months, [month]: next } });
+        }}><h2>Totali del mese</h2><div className={styles.inputs}>{[["km","Distanza (km)"],["ev","Energia di ricarica (kWh)"],["totalChargingCost","Costo di tutte le ricariche (€)"]].map(([key,label])=><label key={key}>{label}<input name={key} type="number" step="any" min="0" defaultValue={monthData[key]??""}/></label>)}</div><button>Salva totali</button></form>
         <section className={styles.card}>
           <h2>Chilometri Tesla</h2>
           {present(monthData.km) && <p>Km del foglio: <strong>{number.format(monthData.km)} km</strong></p>}
@@ -225,14 +256,35 @@ function Ledger({storageKey,cloudEnabled}) {
         </form>
       </>}
       {tab===5 && <>
-        <form className={styles.card} key={month} onSubmit={e=>{e.preventDefault(); const f=e.currentTarget;save({...data,params:{...data.params,cost:readNumber(f,"cost"),deduction:readNumber(f,"deduction")??50},rates:{...data.rates,[month]:{buy:readNumber(f,"buy"),sell:readNumber(f,"sell"),diesel:readNumber(f,"diesel")}}});}}>
+        <form className={styles.card} key={month} onSubmit={e=>{e.preventDefault(); const f=e.currentTarget;save({...data,params:{...data.params,cost:readNumber(f,"cost"),deduction:readNumber(f,"deduction")??50,carPremium:readNumber(f,"carPremium"),dieselConsumption:readNumber(f,"dieselConsumption")},rates:{...data.rates,[month]:{buy:readNumber(f,"buy"),sell:readNumber(f,"sell"),diesel:readNumber(f,"diesel")}}});}}>
           <h2>Impianto e tariffe</h2><p>Le tariffe entrano in vigore dal mese selezionato.</p><div className={styles.inputs}>
-          {[[ "cost","Costo impianto (€)"],["deduction","Detrazione (%)"],["buy","Acquisto (€/kWh)"],["sell","Immissione stimata (€/kWh)"],["diesel","Diesel (€/l)"]].map(([key,label])=><label key={key}>{label}<input name={key} type="number" min="0" max={key==="deduction"?100:undefined} step="any" defaultValue={effective[key]??""}/></label>)}</div><button>Salva parametri</button>
+          {[[ "cost","Costo impianto (€)"],["deduction","Detrazione (%)"],["buy","Acquisto (€/kWh)"],["sell","Immissione stimata (€/kWh)"],["diesel","Gasolio (€/l)"],["dieselConsumption","Consumo auto diesel (l/100 km)"],["carPremium","Sovrapprezzo Tesla rispetto al diesel (€)"]].map(([key,label])=><label key={key}>{label}<input name={key} type="number" min="0" max={key==="deduction"?100:undefined} step="any" defaultValue={effective[key]??""}/></label>)}</div><button>Salva parametri</button>
         </form>
         <div className={styles.card}><h2>Importa lo storico del foglio</h2><label>File storico JSON<input type="file" accept=".json,application/json" onChange={importHistory}/></label></div>
       </>}
     </section>
     <EnergyNav current="balance" />
   </main>;
+}
+
+function Report({title, main, field, metrics, rows, amortization, estimated, items}) {
+  const count = rows.length;
+  const primary = metrics[field];
+  return <section className={styles.report}>
+    <h2>{title}</h2>
+    <div className={styles.hero}>
+      <div><span>{main}</span><strong>{money(primary.value)}</strong><small>{primary.covered} di {count} mesi con confronto{estimated && primary.covered>0 ? " · valori stimati" : ""}</small></div>
+      <div className={styles.recovery}><span>Quota recuperata</span><strong>{present(amortization?.recovered) ? `${number.format(100 * amortization.recovered / amortization.capital)}%` : "—"}</strong>
+        {present(amortization?.recovered) && <progress aria-label={`Quota recuperata ${title}`} max="1" value={Math.max(0, Math.min(1, amortization.recovered / amortization.capital))}/>}
+        <small>{money(amortization?.recovered)} su {money(amortization?.capital)} · storico complessivo</small>
+        <small>{amortization?.reached ? `Recuperato nel ${amortization.reached}` : amortization?.projected ? `Rientro stimato ${amortization.projected}` : "Data di rientro non disponibile"}</small></div>
+    </div>
+    <dl className={styles.reportMetrics}>{items.map(([key,label,unit]) => {
+      const {value,covered} = metrics[key];
+      return <div key={key}><dt>{label}</dt><dd>{unit && present(value) ? `${number.format(value)} ${unit}` : money(value)}</dd>
+        {covered < count && <small>{covered} di {count} mesi</small>}</div>;
+    })}</dl>
+    {present(metrics.missingPrices.value) && field === "carSaving" && metrics.missingPrices.value > 0 && <p>{metrics.missingPrices.value} sessioni con costo da completare.</p>}
+  </section>;
 }
 

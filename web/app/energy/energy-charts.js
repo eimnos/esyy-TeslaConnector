@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { series, summarize } from "./energy-details";
-import { energyDate, readEnergyDay } from "./use-energy-cloud";
+import { energyDate, readEnergyDay, readEnergyTotals } from "./use-energy-cloud";
 import EnergyNav from "./energy-nav";
 import styles from "./energy.module.css";
 
@@ -10,6 +10,7 @@ const colors = { solar: "#ffcb68", home: "#81e8ba", grid: "#87caff", export: "#e
 const windows = { day: [0, 1440], morning: [0, 720], afternoon: [720, 1440] };
 const hour = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Rome", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const kw = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 2 });
+const monthLabel = new Intl.DateTimeFormat("it-IT", { month: "short", timeZone: "UTC" });
 
 function minuteOfDay(t) {
   const [hours, minutes, seconds] = hour.format(t).split(":").map(Number);
@@ -22,80 +23,157 @@ function clock(value) {
 
 export default function EnergyCharts() {
   const [day, setDay] = useState(energyDate);
+  const [range, setRange] = useState("day");
   const [period, setPeriod] = useState("day");
   const [selected, setSelected] = useState(["solar", "home", "grid"]);
   const [cursor, setCursor] = useState(null);
   const [reading, setReading] = useState(null);
+  const [zoom, setZoom] = useState(null);
+  const pinch = useRef(null);
+  const query = range === "month" ? day.slice(0, 7) : range === "year" ? day.slice(0, 4) : day;
   useEffect(() => {
     const controller = new AbortController();
-    readEnergyDay(controller.signal, day).then(rows => {
-      if (!controller.signal.aborted) setReading({ day, rows });
+    const request = range === "day" ? readEnergyDay(controller.signal, query) : readEnergyTotals(controller.signal, query, range);
+    request.then(rows => {
+      if (!controller.signal.aborted) setReading({ query, range, rows });
     }).catch(() => {
-      if (!controller.signal.aborted) setReading({ day, error: true });
+      if (!controller.signal.aborted) setReading({ query, range, error: true });
     });
     return () => controller.abort();
-  }, [day]);
-  const active = reading?.day === day ? reading : null;
-  const [start, end] = windows[period];
+  }, [query, range]);
+  const active = reading?.query === query && reading.range === range ? reading : null;
+  const daily = range === "day";
+  const [year, month] = day.split("-").map(Number);
+  const domain = daily ? windows[period] : [0.5, (range === "month" ? new Date(Date.UTC(year, month, 0)).getUTCDate() : 12) + 0.5];
+  const [start, end] = zoom ?? domain;
+  const unit = daily ? "kW" : "kWh";
+  const labelAt = value => daily ? clock(value) : range === "month"
+    ? String(Math.min(Math.floor(domain[1]), Math.max(1, Math.round(value))))
+    : monthLabel.format(new Date(Date.UTC(year, Math.min(12, Math.max(1, Math.round(value))) - 1, 1)));
   const lines = useMemo(() => selected.map(key => {
     const [label, field, sign = 1] = series[key];
-    const points = active?.rows ? summarize(active.rows, field, sign).points
-      .map(point => ({ ...point, minute: minuteOfDay(point.t) }))
-      .filter(point => point.minute >= start && point.minute <= end) : [];
+    const points = !active?.rows ? [] : daily ? summarize(active.rows, field, sign).points
+      .map(point => ({ ...point, minute: minuteOfDay(point.t), value: point.w / 1000 }))
+      : active.rows.flatMap(row => {
+        const value = row.measurements?.[key];
+        const bucket = Number(row.bucket.slice(range === "month" ? 8 : 5, range === "month" ? 10 : 7));
+        return Number.isFinite(value) ? [{ minute: bucket, value }] : [];
+      });
     return { key, label, points };
-  }), [active, selected, start, end]);
-  const max = Math.max(1000, ...lines.map(line => line.points.reduce((peak, point) => Math.max(peak, point.w), 0)));
+  }), [active, selected, daily, range]);
+  const max = Math.max(1, ...lines.map(line => line.points.reduce((peak, point) =>
+    point.minute >= start && point.minute <= end ? Math.max(peak, point.value) : peak, 0)));
   const x = minute => 45 + (minute - start) / (end - start) * 535;
   const step = (end - start) / 4;
 
   function moveCursor(event) {
+    if (pinch.current) return;
     const bounds = event.currentTarget.getBoundingClientRect();
     const relative = ((event.clientX - bounds.left) / bounds.width * 600 - 45) / 535;
     setCursor(start + Math.max(0, Math.min(1, relative)) * (end - start));
   }
 
+  function resetView() {
+    setZoom(null);
+    setCursor(null);
+  }
+
+  function setWindow(anchor, fraction, span) {
+    const width = Math.min(domain[1] - domain[0], Math.max(daily ? 5 : 2, span));
+    const left = Math.max(domain[0], Math.min(domain[1] - width, anchor - width * fraction));
+    setZoom([left, left + width]);
+    setCursor(null);
+  }
+
+  function pinchPosition(event) {
+    const [left, right] = Array.from(event.touches);
+    const bounds = event.currentTarget.getBoundingClientRect();
+    return {
+      distance: Math.abs(left.clientX - right.clientX),
+      fraction: Math.max(0, Math.min(1, (((left.clientX + right.clientX) / 2 - bounds.left) / bounds.width * 600 - 45) / 535)),
+    };
+  }
+
   return <main className={styles.explorer} data-energy-shell>
     <h1>Grafici energia</h1>
     <div className={styles.chartFilters}>
-      <label>Giorno <input type="date" value={day} max={energyDate()} onChange={event => {
-        if (event.target.value) { setDay(event.target.value); setCursor(null); }
-      }} /></label>
-      <label>Fascia oraria <select value={period} onChange={event => { setPeriod(event.target.value); setCursor(null); }}>
-        <option value="day">Giornata</option><option value="morning">00:00–12:00</option><option value="afternoon">12:00–24:00</option>
+      <label>Periodo <select value={range} onChange={event => { setRange(event.target.value); resetView(); }}>
+        <option value="day">Giornaliero</option><option value="month">Mensile</option><option value="year">Annuale</option>
       </select></label>
+      {range === "year" ? <label>Anno <select value={year} onChange={event => {
+        setDay(event.target.value + "-01-01");
+        resetView();
+      }}>{Array.from({ length: Number(energyDate().slice(0,4)) - 2019 }, (_, index) => 2020 + index)
+        .reverse().map(value => <option key={value}>{value}</option>)}</select></label> :
+      <label>{daily ? "Giorno" : "Mese"} <input
+        type={daily ? "date" : "month"}
+        value={daily ? day : day.slice(0,7)}
+        max={daily ? energyDate() : energyDate().slice(0,7)}
+        onChange={event => {
+        const value = event.target.value;
+        if (!value) return;
+        setDay(daily ? value : value + "-01");
+        resetView();
+      }} /></label>}
+      {daily && <label>Fascia oraria <select value={period} onChange={event => { setPeriod(event.target.value); resetView(); }}>
+        <option value="day">Giornata</option><option value="morning">00:00–12:00</option><option value="afternoon">12:00–24:00</option>
+      </select></label>}
     </div>
+    {!active ? <p role="status">Caricamento…</p> : active.error ? <p role="alert">Impossibile leggere lo storico.</p>
+      : !lines.some(line => line.points.length) ? <p>{selected.length ? "Nessuna misura per questi filtri." : "Seleziona almeno una serie."}</p> : <>
+        <div className={styles.chartZoom} aria-label="Zoom grafico">
+          <button type="button" aria-label="Ingrandisci" onClick={() => setWindow(cursor ?? (start + end)/2, .5, (end - start)/2)}>+</button>
+          <button type="button" aria-label="Riduci" disabled={!zoom} onClick={() => setWindow((start+end)/2, .5, (end-start)*2)}>−</button>
+          <button type="button" disabled={!zoom} onClick={resetView}>Azzera zoom</button>
+        </div>
+        <svg className={styles.explorerChart} viewBox="0 0 600 310" onPointerDown={moveCursor} onPointerMove={event => {
+          if (event.pointerType === "mouse") moveCursor(event);
+        }} onTouchStart={event => {
+          if (event.touches.length !== 2) return;
+          const {distance,fraction} = pinchPosition(event);
+          pinch.current = {distance, anchor:start + fraction*(end-start), span:end-start};
+        }} onTouchMove={event => {
+          if (event.touches.length !== 2 || !pinch.current) return;
+          const {distance,fraction} = pinchPosition(event);
+          if (distance > 4) setWindow(pinch.current.anchor, fraction, pinch.current.span * pinch.current.distance / distance);
+        }} onTouchEnd={() => { pinch.current = null; }} onTouchCancel={() => { pinch.current = null; }}
+          aria-label={daily ? "Grafico della potenza" : "Grafico dell’energia"}>
+          <defs><clipPath id="energy-plot"><rect x="45" y="20" width="535" height="256"/></clipPath></defs>
+          {[0, 1, 2, 3, 4].map(tick => <g key={tick}>
+            <path d={`M45 ${20 + tick * 64}H580`} stroke="#456358" />
+            <text x="40" y={24 + tick * 64} textAnchor="end">{kw.format(max * (4 - tick) / 4)}</text>
+            <text x={x(start + tick * step)} y="300" textAnchor="middle">{labelAt(start + tick * step)}</text>
+          </g>)}
+          <text x="6" y="12">{unit}</text>
+          <g clipPath="url(#energy-plot)">
+          {lines.map(({ key, points }, lineIndex) => daily ? <path key={key} fill="none" stroke={colors[key]} strokeWidth="2"
+            d={points.map((point, index) => {
+              const previous = points[index - 1];
+              const joins = previous && point.minute >= previous.minute && point.t - previous.t <= 25000;
+              return `${joins ? "L" : "M"}${x(point.minute).toFixed(1)} ${(276 - point.value / max * 256).toFixed(1)}`;
+            }).join(" ")} /> : points.filter(point=>point.minute>=start && point.minute<=end).map(point => {
+              const width = Math.min(24, 400 / ((end-start)*lines.length));
+              const height = point.value / max * 256;
+              return <rect key={key+point.minute} x={x(point.minute) + (lineIndex - lines.length/2)*width}
+                y={276-height} width={width*.86} height={height} fill={colors[key]}/>;
+            }))}
+          {cursor !== null && <path d={`M${x(cursor)} 20V276`} stroke="#eee" strokeDasharray="4 4" />}
+          </g>
+        </svg>
+        {!daily && <p className={styles.chartCoverage}>Energia stimata dai campioni disponibili. Le interruzioni nella raccolta riducono i totali.</p>}
+        <label className={styles.chartCursor}>{daily ? "Ora" : range === "month" ? "Giorno" : "Mese"} <output>{cursor === null ? "—" : labelAt(cursor)}</output>
+          <input type="range" min={start} max={end} step={daily ? .25 : .1} value={cursor ?? start} onChange={event => setCursor(Number(event.target.value))} />
+        </label>
+        {cursor !== null && <ul className={styles.chartValues}>{lines.map(({ key, label, points }) => {
+          const point = points.reduce((nearest, item) => !nearest || Math.abs(item.minute - cursor) < Math.abs(nearest.minute - cursor) ? item : nearest, null);
+          return <li key={key}><span>{label}</span><strong>{point && Math.abs(point.minute - cursor) <= 0.5 ? `${kw.format(point.value)} ${unit}` : "—"}</strong></li>;
+        })}</ul>}
+      </>}
     <div className={styles.chartSeries} aria-label="Serie da confrontare">
       {Object.entries(colors).map(([key, color]) => <button key={key} type="button" style={{ "--series": color }}
         aria-pressed={selected.includes(key)} onClick={() => setSelected(keys => keys.includes(key)
           ? keys.filter(item => item !== key) : [...keys, key])}>{series[key][0]}</button>)}
     </div>
-    {!active ? <p role="status">Caricamento…</p> : active.error ? <p role="alert">Impossibile leggere lo storico.</p>
-      : !lines.some(line => line.points.length) ? <p>{selected.length ? "Nessuna misura per questi filtri." : "Seleziona almeno una serie."}</p> : <>
-        <svg className={styles.explorerChart} viewBox="0 0 600 270" onPointerDown={moveCursor} onPointerMove={event => {
-          if (event.pointerType === "mouse" || event.buttons) moveCursor(event);
-        }} aria-label="Grafico comparativo della potenza">
-          {[0, 1, 2, 3, 4].map(tick => <g key={tick}>
-            <path d={`M45 ${20 + tick * 54}H580`} stroke="#456358" />
-            <text x="40" y={24 + tick * 54} textAnchor="end">{kw.format(max * (4 - tick) / 4000)}</text>
-            <text x={x(start + tick * step)} y="258" textAnchor="middle">{clock(start + tick * step)}</text>
-          </g>)}
-          <text x="6" y="12">kW</text>
-          {lines.map(({ key, points }) => <path key={key} fill="none" stroke={colors[key]} strokeWidth="2"
-            d={points.map((point, index) => {
-              const previous = points[index - 1];
-              const joins = previous && point.minute >= previous.minute && point.t - previous.t <= 25000;
-              return `${joins ? "L" : "M"}${x(point.minute).toFixed(1)} ${(236 - point.w / max * 216).toFixed(1)}`;
-            }).join(" ")} />)}
-          {cursor !== null && <path d={`M${x(cursor)} 20V236`} stroke="#eee" strokeDasharray="4 4" />}
-        </svg>
-        <label className={styles.chartCursor}>Ora <output>{cursor === null ? "—" : clock(cursor)}</output>
-          <input type="range" min={start} max={end} value={cursor ?? start} onChange={event => setCursor(Number(event.target.value))} />
-        </label>
-        {cursor !== null && <ul className={styles.chartValues}>{lines.map(({ key, label, points }) => {
-          const point = points.reduce((nearest, item) => !nearest || Math.abs(item.minute - cursor) < Math.abs(nearest.minute - cursor) ? item : nearest, null);
-          return <li key={key}><span>{label}</span><strong>{point && Math.abs(point.minute - cursor) <= 0.5 ? `${kw.format(point.w / 1000)} kW` : "—"}</strong></li>;
-        })}</ul>}
-      </>}
     <EnergyNav current="charts" />
   </main>;
 }

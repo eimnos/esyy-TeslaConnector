@@ -205,9 +205,14 @@ button.pin:focus-visible { outline: 2px solid white; outline-offset: 3px; }
 .chartFilters, .chartSeries { display:flex; flex-wrap:wrap; gap:8px; margin-block:12px; }
 .chartFilters label { display:grid; gap:4px; font-size:.85rem; }
 .chartFilters input, .chartFilters select, .chartSeries button { font:inherit; border:1px solid #6b8c80; border-radius:8px; padding:7px; color:inherit; background:#193d32; }
-.chartSeries button { font-size:.8rem; cursor:pointer; }
+.chartSeries { gap:5px; }
+.chartSeries button { font-size:.7rem; padding:3px 7px; cursor:pointer; }
 .chartSeries button[aria-pressed="true"] { border-color:var(--series); color:var(--series); }
-.explorerChart { width:100%; display:block; margin-top:14px; touch-action:pan-y; }
+.explorerChart { width:100%; display:block; margin-top:6px; touch-action:pan-y; user-select:none; }
+.chartZoom { display:flex; justify-content:flex-end; gap:.3rem; }
+.chartZoom button { border:1px solid #6b8c80; background:#193d32; color:inherit; border-radius:8px; padding:.35rem .65rem; }
+.chartZoom button:disabled { opacity:.45; }
+.chartCoverage { color:#b9d9c9; font-size:.78rem; }
 .explorerChart text { fill:#d3e6dc; font-size:12px; }
 .chartCursor { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; }
 .chartCursor input { width:100%; grid-column:1 / -1; accent-color:#81e8ba; }

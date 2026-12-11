@@ -169,6 +169,18 @@ export function energyDate(date = new Date()) {
   return romeDate.format(date);
 }
 
+export async function readEnergyTotals(signal, date, range) {
+  if (!client) return [];
+  const [year, month] = date.split("-").map(Number);
+  const start = range === "month" ? date.slice(0, 7) + "-01" : year + "-01-01";
+  const end = new Date(Date.UTC(year, range === "month" ? month : 12, 1)).toISOString().slice(0, 10);
+  const { data, error } = await client.rpc("afore_chart_energy", {
+    plant: siteId, first_day: start, last_day: end, resolution: range === "month" ? "day" : "month",
+  }).abortSignal(signal);
+  if (error) throw error;
+  return data;
+}
+
 export async function readEnergyDay(signal, selectedDay = energyDate()) {
   const utcMidnight = Date.parse(selectedDay + "T00:00:00Z");
   const start = new Date(utcMidnight - 2 * 3600000);

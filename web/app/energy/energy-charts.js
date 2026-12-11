@@ -12,6 +12,7 @@ const hour = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Rome", hour: "
 const kw = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 2 });
 const monthLabel = new Intl.DateTimeFormat("it-IT", { month: "short", timeZone: "UTC" });
 const gridAlertKw = 6;
+const seriesPreference = "esyy-energy-chart-series-v1";
 
 function minuteOfDay(t) {
   const [hours, minutes, seconds] = hour.format(t).split(":").map(Number);
@@ -33,6 +34,14 @@ export default function EnergyCharts() {
   const pinch = useRef(null);
   const pan = useRef(null);
   const query = range === "month" ? day.slice(0, 7) : range === "year" ? day.slice(0, 4) : day;
+  useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(seriesPreference));
+      if (Array.isArray(saved)) setSelected([...new Set(saved.filter(key => Object.hasOwn(colors, key)))]);
+    } catch {
+      // The chart remains usable when browser storage is unavailable.
+    }
+  }, []);
   useEffect(() => {
     const controller = new AbortController();
     const request = range === "day" ? readEnergyDay(controller.signal, query) : readEnergyTotals(controller.signal, query, range);
@@ -109,6 +118,16 @@ export default function EnergyCharts() {
     pan.current = null;
     setZoom(null);
     setCursor(null);
+  }
+
+  function toggleSeries(key) {
+    const next = selected.includes(key) ? selected.filter(item => item !== key) : [...selected, key];
+    setSelected(next);
+    try {
+      localStorage.setItem(seriesPreference, JSON.stringify(next));
+    } catch {
+      // This selection still applies until the chart is closed.
+    }
   }
 
   function setWindow(anchor, fraction, span) {
@@ -237,8 +256,7 @@ export default function EnergyCharts() {
       </>}
     <div className={styles.chartSeries} aria-label="Serie da confrontare">
       {Object.entries(colors).map(([key, color]) => <button key={key} type="button" style={{ "--series": color }}
-        aria-pressed={selected.includes(key)} onClick={() => setSelected(keys => keys.includes(key)
-          ? keys.filter(item => item !== key) : [...keys, key])}>{key === "soc" ? "Batteria %" : series[key][0]}</button>)}
+        aria-pressed={selected.includes(key)} onClick={() => toggleSeries(key)}>{key === "soc" ? "Batteria %" : series[key][0]}</button>)}
     </div>
     <EnergyNav current="charts" />
   </main>;

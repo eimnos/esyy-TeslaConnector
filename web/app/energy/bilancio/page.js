@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { readEnergyDay, readEnergyTotals, readLedgerSeed, readTeslaChargeHistory, readTeslaOdometer, useEnergyCloud } from "../use-energy-cloud";
+import { readEnergyDay, readEnergyTotals, readLedgerSeed, readTeslaAppSummaries, readTeslaChargeHistory, readTeslaOdometer, useEnergyCloud } from "../use-energy-cloud";
 import EnergyNav from "../energy-nav";
 import styles from "./bilancio.module.css";
 import { calculateMonth, dieselReference, extendSheetMonth, monthlyComparisons, present, recovery, sheetCutoff, solarmanCutoff, sum, teslaSessionCost, totals } from "./metrics.mjs";
@@ -66,6 +66,7 @@ function Ledger({storageKey,cloudEnabled}) {
   const [notice,setNotice] = useState("");
   const [odometer, setOdometer] = useState([]);
   const [teslaSessions,setTeslaSessions] = useState([]);
+  const [teslaAppSummaries, setTeslaAppSummaries] = useState([]);
   const [fuel, setFuel] = useState(null);
   const [jaecoo, setJaecoo] = useState(null);
   const [afore, setAfore] = useState(null);
@@ -96,6 +97,9 @@ function Ledger({storageKey,cloudEnabled}) {
       if (active) setOdometer(rows.filter(row => present(row?.odometer_km) &&
         Number.isFinite(Date.parse(row.sample_timestamp))));
     }).catch(() => { if (active) setOdometer(null); });
+    readTeslaAppSummaries().then(rows => {
+      if (active) setTeslaAppSummaries(rows);
+    }).catch(() => { if (active) setTeslaAppSummaries(null); });
     return ()=>{active=false;};
   },[cloudEnabled,storageKey]);
   useEffect(() => {
@@ -302,6 +306,7 @@ function Ledger({storageKey,cloudEnabled}) {
         months={data.months} selectedMonth={month} onSave={(key, values) =>
           save({ ...data, months: { ...data.months, [key]: { ...data.months[key], ...values } } })} />}
       {tab===4 && <>
+        <TeslaAppSummary rows={teslaAppSummaries} />
         <div className={styles.period} aria-label="Periodo del bilancio">{[["month","Mese"],["year","Anno"],["all","Tutto lo storico"]].map(([value,label]) => <button key={value} aria-pressed={scope===value} onClick={()=>setScope(value)}>{label}</button>)}</div>
           <Comparison title="Tesla · costo per km" unit="€/km"
             actual={vehicleDistance ? sum(vehicleRows.map(row=>row.chargingCost))/vehicleDistance : null}
@@ -400,6 +405,26 @@ function Ledger({storageKey,cloudEnabled}) {
     </section>
     <EnergyNav current="balance" />
   </main>;
+}
+
+function TeslaAppSummary({rows}) {
+  if (rows?.length === 0) return null;
+  return <details className={styles.card}>
+    <summary>Riepiloghi storici dell’app Tesla</summary>
+    <p>{rows ? "La spesa è quella indicata da Tesla. Questi riepiloghi si sovrappongono e sono consultabili a parte dai totali del Bilancio."
+      : "Riepiloghi temporaneamente indisponibili."}</p>
+    <div className={styles.comparisonGrid}>
+      {rows?.map(row => <article key={row.sample_timestamp} className={styles.kpi}>
+        <h3>{row.title}</h3>
+        <strong className={styles.meterValue}>{formatMetric(row.energy, "kWh")}</strong>
+        <dl className={styles.trends}>
+          {[["Casa", row.home], ["Supercharger", row.supercharger], ["Altro", row.other]].map(([label, energy]) =>
+            <div key={label}><dt>{label}</dt><dd>{formatMetric(energy, "kWh")}</dd></div>)}
+          <div><dt>Spesa secondo Tesla</dt><dd>{money(row.spending)}</dd></div>
+        </dl>
+      </article>)}
+    </div>
+  </details>;
 }
 
 function formatMetric(value, unit) {

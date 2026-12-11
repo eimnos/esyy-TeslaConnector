@@ -213,6 +213,15 @@ export async function readTeslaOdometer() {
   return data.map(row => row.sample);
 }
 
+export async function readTeslaAppSummaries() {
+  if (!client) return [];
+  const { data, error } = await client.from("afore_telemetry_samples").select("sample")
+    .eq("site_id", siteId).eq("source", "tesla_app_charge_summary")
+    .order("sample_timestamp").limit(24);
+  if (error) throw error;
+  return data.map(row => row.sample);
+}
+
 export async function readTeslaChargeHistory() {
   if (!client) return [];
   const { data, error } = await client.from("afore_telemetry_samples").select("sample")

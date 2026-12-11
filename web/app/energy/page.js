@@ -119,6 +119,7 @@ function EnergyDashboard({ cloud }) {
 
   return (
     <div className={styles.page} lang="it" data-energy-shell data-energy-dashboard>
+      <p className={styles.portraitNotice}>Ruota il telefono in verticale per vedere la schermata Energia.</p>
       <section className={styles.hero} aria-label="Flusso dell’energia">
         <header className={styles.mobileHeader}>
           <span className={styles.energyLogo} role="img" aria-label="ESYY Energy" />
@@ -133,8 +134,8 @@ function EnergyDashboard({ cloud }) {
           timestamp={remote?.sample_timestamp} weather={weather} tesla={cloud.tesla}
           lastJaecoo={cloud.reading?.lastJaecoo} onSelect={setDetail} />
       </section>
-      {detail && <EnergyDetails area={detail} onClose={() => setDetail(null)}
-        sample={sample} tesla={cloud.tesla} historical={Boolean(cloud.session)} />}
+      {detail && <div className={styles.portraitDetails}><EnergyDetails area={detail} onClose={() => setDetail(null)}
+        sample={sample} tesla={cloud.tesla} historical={Boolean(cloud.session)} /></div>}
       <input ref={fileInput} type="file" accept=".json,application/json" hidden disabled={busy} onChange={importSample} />
       <EnergyNav current="energy" actions={[
         { label: busy ? "Importazione…" : "Importa file Afore", disabled: busy, run: () => fileInput.current.click() },

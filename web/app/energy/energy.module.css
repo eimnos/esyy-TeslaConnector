@@ -12,8 +12,22 @@
 .energyLogo { display:grid; place-items:center; width:1.55rem; aspect-ratio:1; border-radius:50%; background:#a7efba; }
 .energyLogo::before { content:""; width:58%; height:65%; background:#143b30; clip-path:polygon(57% 0,10% 56%,45% 56%,37% 100%,92% 38%,58% 38%); }
 .hero { position:relative; color:#f5faf7; width:min(100%, 600px); }
+.portraitNotice { display:none; }
+.portraitDetails { display:contents; }
 @media (orientation:landscape) and (pointer:coarse) {
   .page .hero { width:min(100%, 430px); }
+}
+@media (display-mode:standalone) and (orientation:landscape) and (pointer:coarse) {
+  .page .hero, .page .portraitDetails { display:none; }
+  .portraitNotice {
+    display:grid;
+    place-items:center;
+    min-height:calc(100dvh - var(--energy-nav-height, 64px));
+    margin:0;
+    padding:1rem max(1.25rem, env(safe-area-inset-right)) 1rem max(1.25rem, env(safe-area-inset-left));
+    color:#f5faf7;
+    text-align:center;
+  }
 }
 .plant { margin:0; }
 .scene { aspect-ratio: 4 / 5; position: relative; overflow: hidden; margin: 0; }

@@ -216,8 +216,13 @@ export async function readTeslaOdometer() {
 export async function readTeslaChargeHistory() {
   if (!client) return [];
   const { data, error } = await client.from("afore_telemetry_samples").select("sample")
-    .eq("site_id", siteId).eq("source", "tesla_charge_history")
+    .eq("site_id", siteId).in("source", ["tesla_charge_history", "tesla_charge_telemetry"])
     .order("sample_timestamp", { ascending: false }).limit(900);
   if (error) throw error;
-  return data.map(row => row.sample);
+  const sessions = data.map(row => row.sample);
+  const invoices = sessions.filter(row => row.source === "tesla_charge_history");
+  return sessions.filter(row => row.source !== "tesla_charge_telemetry" ||
+    row.home === true || !invoices.some(invoice =>
+      Math.abs(Date.parse(invoice.sample_timestamp) - Date.parse(row.sample_timestamp)) <= 300000 &&
+      Math.abs(invoice.kwh - row.kwh) <= Math.max(2, invoice.kwh * .2)));
 }

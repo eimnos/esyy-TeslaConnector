@@ -353,10 +353,18 @@ function Ledger({storageKey,cloudEnabled}) {
           {allCharges.length===0 ? <p>Nessuna sessione per questo mese.</p>
             : sessionFilter === "missing" && !toReview.length ? <p>Tutte le sessioni registrate hanno un costo.</p> : null}
 
-          {(sessionFilter === "missing" ? toReview : [...toReview, ...reviewed]).map(s=><form key={s.id} className={styles.session} onSubmit={e=>{e.preventDefault();const cost=readNumber(e.currentTarget,"cost"); save({...data,sessions:[...data.sessions.filter(item=>item.id!==s.id),{...s,cost}]});}}>
+          {(sessionFilter === "missing" ? toReview : [...toReview, ...reviewed]).map(s=><form key={s.id} className={styles.session} onSubmit={e=>{
+            e.preventDefault();
+            const form = e.currentTarget;
+            const place = new FormData(form).get("place")?.trim() || s.place;
+            const cost = data.places[placeKey(s.place)] === "home" ? s.cost : readNumber(form, "cost");
+            save({...data,sessions:[...data.sessions.filter(item=>item.id!==s.id),{...s,place,cost}]});
+          }}>
             <span>{s.date} · {s.place} · {number.format(s.kwh)} kWh · {sessionPrice(s)===null
               ? data.places[placeKey(s.place)] === "home" ? "Costo per kWh del mese mancante" : "Costo da inserire"
-              : money(sessionPrice(s))}</span>
+              : money(sessionPrice(s))}{s.partial_start && " · avvio non osservato"}</span>
+            {s.source === "tesla_charge_telemetry" && s.home !== true &&
+              <label>Luogo<input name="place" defaultValue={s.place} required /></label>}
             {data.places[placeKey(s.place)] !== "home" && <>
               <label>Costo effettivo (€)<input name="cost" type="number" step=".01" min="0" defaultValue={s.cost??""}/></label><button>Salva costo</button>
             </>}

@@ -1,4 +1,7 @@
 {
+  "ACChargingEnergyIn": { "interval_seconds": 30, "resend_interval_seconds": 120, "minimum_delta": 0.05 },
+  "DCChargingEnergyIn": { "interval_seconds": 30, "resend_interval_seconds": 120, "minimum_delta": 0.05 },
+  "DCChargingPower": { "interval_seconds": 30, "minimum_delta": 1 },
   "BatteryLevel": { "interval_seconds": 60 },
   "DetailedChargeState": { "interval_seconds": 10 },
   "ChargingCableType": { "interval_seconds": 10 },

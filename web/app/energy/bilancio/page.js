@@ -5,9 +5,9 @@ import Link from "next/link";
 import { readEnergyDay, readEnergyTotals, readLedgerSeed, readTeslaChargeHistory, readTeslaOdometer, useEnergyCloud } from "../use-energy-cloud";
 import EnergyNav from "../energy-nav";
 import styles from "./bilancio.module.css";
-import { calculateMonth, dieselReference, extendSheetMonth, monthlyComparisons, present, recovery, sheetCutoff, solarmanCutoff, sum, totals } from "./metrics.mjs";
+import { calculateMonth, dieselReference, extendSheetMonth, monthlyComparisons, present, recovery, sheetCutoff, solarmanCutoff, sum, teslaSessionCost, totals } from "./metrics.mjs";
 
-const sections = ["Riepilogo", "Fotovoltaico", "Bollette", "GSE", "Ricariche", "Parametri"];
+const sections = ["Riepilogo", "Fotovoltaico", "Bollette", "GSE", "Tesla", "Jaecoo", "Parametri"];
 const euro = new Intl.NumberFormat("it-IT", {style:"currency", currency:"EUR"});
 const number = new Intl.NumberFormat("it-IT", {maximumFractionDigits:2});
 const monthKey = (y,m) => `${y}-${String(m).padStart(2,"0")}`;
@@ -44,19 +44,6 @@ function effectiveParams(current, date) {
   return {...current.params, ...(current.rates[versions.at(-1)] ?? {})};
 }
 
-function price(session, data) {
-  if (present(session.cost)) return session.cost;
-  const rule = data.places[session.place.trim().toLocaleLowerCase("it")];
-  if (rule === "free") return 0;
-  if (rule === "home") {
-    const key=session.date.slice(0,7);
-    const item=data.months[key];
-    const rate=present(item?.bill)&&item.billKwh>0 ? item.bill/item.billKwh : effectiveParams(data,key).buy;
-    return present(rate) ? session.kwh*rate : null;
-  }
-  return null;
-}
-
 function readNumber(form, name) {
   const value = new FormData(form).get(name);
   return value == null || value === "" ? null : Number(value);
@@ -75,6 +62,7 @@ function Ledger({storageKey,cloudEnabled}) {
   const [month,setMonth] = useState(() => new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Rome",year:"numeric",month:"2-digit"}).format(new Date()));
   const [tab,setTab] = useState(0);
   const [scope,setScope] = useState("month");
+  const [sessionFilter, setSessionFilter] = useState("missing");
   const [notice,setNotice] = useState("");
   const [odometer, setOdometer] = useState([]);
   const [teslaSessions,setTeslaSessions] = useState([]);
@@ -173,9 +161,14 @@ function Ledger({storageKey,cloudEnabled}) {
   }
   const allCharges = byMonth.get(month) ?? [];
   const latestMonth = ledgerMonth.format(new Date());
+  const solarRates = new Map(Object.keys(data.months).map(key =>
+    [key, calculateMonth(reportMonth(key), effectiveParams(data, key), [], () => null).actualUnit]));
+  const placeKey = place => place.trim().toLocaleLowerCase("it");
+  const sessionPrice = session =>
+    teslaSessionCost(session, data.places[placeKey(session.place)], solarRates.get(session.date.slice(0, 7)));
   const history = [...new Set([...Object.keys(data.months), ...byMonth.keys(), month])].sort().map(key => ({
     month: key, ...calculateMonth(reportMonth(key), effectiveParams(data, key), byMonth.get(key) ?? [],
-      session => price(session, data), key === latestMonth ? fuel?.price : undefined),
+      sessionPrice, key === latestMonth ? fuel?.price : undefined),
   }));
   const selectedMonths = history.filter(row => scope === "all" || (scope === "year" ? row.month.startsWith(month.slice(0, 4)) : row.month === month));
   const metrics = totals(selectedMonths);
@@ -190,7 +183,7 @@ function Ledger({storageKey,cloudEnabled}) {
     const key = row.bucket.slice(0,7);
     if (scope === "month" && key !== month) return [];
     const energy = row.measurements?.jaecoo;
-    const rate = effectiveParams(data, key).buy;
+    const rate = solarRates.get(key);
     return present(energy) ? [{ energy, cost:present(rate) ? energy*rate : null }] : [];
   });
   const liveFuelUsed = fuel && selectedMonths.some(row=>row.month===latestMonth && row.dieselReferenceUsed);
@@ -203,8 +196,8 @@ function Ledger({storageKey,cloudEnabled}) {
   const capital = present(effective.cost) ? effective.cost * (1 - effective.deduction / 100) : null;
   const plantRecovery = recovery(history.filter(row => row.month <= latestMonth), latestMonth, "saving", capital);
   const carRecovery = recovery(history.filter(row => row.month <= latestMonth), latestMonth, "carSaving", effective.carPremium);
-  const toReview=allCharges.filter(session=>price(session,data)===null);
-  const reviewed=allCharges.filter(session=>price(session,data)!==null);
+  const toReview=allCharges.filter(session=>sessionPrice(session)===null);
+  const reviewed=allCharges.filter(session=>sessionPrice(session)!==null);
   async function importHistory(event) {
     const file=event.target.files?.[0]; event.target.value="";
     if(!file) return;
@@ -289,37 +282,6 @@ function Ledger({storageKey,cloudEnabled}) {
           <Report title="Ammortamento FV" main="Risparmio complessivo" field="saving" metrics={totals(history)} rows={history}
             amortization={plantRecovery} estimated={history.some(row => present(row.saving) && row.estimated)} items={[]} />
         </section>
-        <details className={styles.card}>
-          <summary>Auto e ricariche</summary>
-        <div className={styles.period} aria-label="Periodo del bilancio">{[["month","Mese"],["year","Anno"],["all","Tutto lo storico"]].map(([value,label]) => <button key={value} aria-pressed={scope===value} onClick={()=>setScope(value)}>{label}</button>)}</div>
-        <div className={styles.comparisonGrid}>
-          <Comparison title="Tesla · costo per km" unit="€/km"
-            actual={vehicleDistance ? sum(vehicleRows.map(row=>row.chargingCost))/vehicleDistance : null}
-            baseline={vehicleDistance ? sum(vehicleRows.map(row=>row.dieselCost))/vehicleDistance : scope === "month" ? dieselUnit : null}
-            actualLabel="Tesla" baselineLabel="Auto a gasolio"
-            actualSource={vehicleRows.some(row=>!present(row.km)) ? "Ricariche e km in parte stimati" : "Costi di ricarica sui km registrati"}
-            baselineSource="Stima da l/100 km e prezzo del gasolio" coverage={vehicleRows.length} count={selectedMonths.length} />
-          <article className={styles.comparison}><h2>Jaecoo · ricarica a casa</h2>
-            <strong className={styles.kpiValue}>{money(sum(jaecooRows.map(row=>row.cost)))}</strong>
-            <p>{jaecooRows.some(row=>present(row.cost)) ? "Costo stimato alla tariffa di acquisto" : "Costo da misure Shelly e tariffa di acquisto"}</p>
-            <p>{jaecooRows.length ? `${number.format(sum(jaecooRows.map(row=>row.energy)))} kWh stimati dai campioni`
-              : jaecoo?.key === jaecooYears && jaecoo.error ? "Misure temporaneamente indisponibili" : "Nessun dato disponibile per il periodo"}</p>
-            {jaecooRows.some(row=>!present(row.cost)) && <small>Alcuni mesi sono privi di tariffa.</small>}
-          </article>
-        </div>
-        <Report title="Tesla e gasolio" main="Risparmio sul rifornimento" field="carSaving" metrics={{
-          ...metrics,
-          evPer100:{ value:costPer100("distance","chargingCost"), covered:selectedMonths.filter(row=>row.distance>0&&present(row.chargingCost)).length },
-          dieselPer100:{ value:costPer100("distance","dieselCost"), covered:selectedMonths.filter(row=>row.distance>0&&present(row.dieselCost)).length },
-        }} rows={selectedMonths}
-          amortization={carRecovery} estimated items={[
-            ["km","Distanza registrata","km"],["estimatedKm","Distanza stimata dal foglio","km"],["ledgerEnergy","Ricariche dal foglio","kWh"],["sessionEnergy","Sessioni registrate","kWh"],
-            ["chargingCost","Spesa totale ricariche"],["knownSessionCost","Costi delle sessioni note"],["dieselCost","Spesa stimata a gasolio"],
-            ["evPer100","Tesla · costo ogni 100 km"],["dieselPer100","Gasolio · costo ogni 100 km"],
-          ]}/>
-        {liveFuelUsed && <p className={styles.storage}>Gasolio self in Veneto {fuel.price.toLocaleString("it-IT")} €/l · {fuel.date.split("-").reverse().join("/")} · <a href={fuel.source || "https://www.mimit.gov.it/index.php/it/open-data/elenco-dataset/carburanti-prezzi-praticati-e-anagrafica-degli-impianti"}>{fuel.source ? "Rilevazione MIMIT ripubblicata" : "Media calcolata sui dati MIMIT"}</a>.</p>}
-        {referenceUsed && <p className={styles.storage}>Gasolio self di riferimento {dieselReference.price.toLocaleString("it-IT")} €/l · rilevazione del {dieselReference.date}. <a href="https://prezzomediocarburanti.it/regioni/veneto/">Fonte</a></p>}
-        </details>
         {month === cutoffMonth && <p className={styles.storage}>
           Per i valori importati di dicembre, il Bilancio parte dal foglio del 10/12 alle 19:22 e aggiunge le stime Solarman fino all’11/12 alle 16:55.
           Le misure Afore disponibili coprono il buco dell’export e proseguono dopo le 16:55. Gli intervalli privi di misure restano scoperti.
@@ -340,12 +302,36 @@ function Ledger({storageKey,cloudEnabled}) {
         months={data.months} selectedMonth={month} onSave={(key, values) =>
           save({ ...data, months: { ...data.months, [key]: { ...data.months[key], ...values } } })} />}
       {tab===4 && <>
+        <div className={styles.period} aria-label="Periodo del bilancio">{[["month","Mese"],["year","Anno"],["all","Tutto lo storico"]].map(([value,label]) => <button key={value} aria-pressed={scope===value} onClick={()=>setScope(value)}>{label}</button>)}</div>
+          <Comparison title="Tesla · costo per km" unit="€/km"
+            actual={vehicleDistance ? sum(vehicleRows.map(row=>row.chargingCost))/vehicleDistance : null}
+            baseline={vehicleDistance ? sum(vehicleRows.map(row=>row.dieselCost))/vehicleDistance : scope === "month" ? dieselUnit : null}
+            actualLabel="Tesla" baselineLabel="Auto a gasolio"
+            actualSource={vehicleRows.some(row=>!present(row.km)) ? "Ricariche e km in parte stimati" : "Costi di ricarica sui km registrati"}
+            baselineSource="Stima da l/100 km e prezzo del gasolio" coverage={vehicleRows.length} count={selectedMonths.length} />
+        <Report title="Tesla e gasolio" main="Risparmio sul rifornimento" field="carSaving" metrics={{
+          ...metrics,
+          evPer100:{ value:costPer100("distance","chargingCost"), covered:selectedMonths.filter(row=>row.distance>0&&present(row.chargingCost)).length },
+          dieselPer100:{ value:costPer100("distance","dieselCost"), covered:selectedMonths.filter(row=>row.distance>0&&present(row.dieselCost)).length },
+        }} rows={selectedMonths}
+          amortization={carRecovery} estimated items={[
+            ["km","Distanza registrata","km"],["estimatedKm","Distanza stimata dal foglio","km"],["ledgerEnergy","Energia totale ricariche","kWh"],["sessionEnergy","Sessioni registrate","kWh"],
+            ["chargingCost","Spesa totale ricariche"],["knownSessionCost","Costi delle sessioni note"],["dieselCost","Spesa stimata a gasolio"],
+            ["evPer100","Tesla · costo ogni 100 km"],["dieselPer100","Gasolio · costo ogni 100 km"],
+          ]}/>
+        {liveFuelUsed && <p className={styles.storage}>Gasolio self in Veneto {fuel.price.toLocaleString("it-IT")} €/l · {fuel.date.split("-").reverse().join("/")} · <a href={fuel.source || "https://www.mimit.gov.it/index.php/it/open-data/elenco-dataset/carburanti-prezzi-praticati-e-anagrafica-degli-impianti"}>{fuel.source ? "Rilevazione MIMIT ripubblicata" : "Media calcolata sui dati MIMIT"}</a>.</p>}
+        {referenceUsed && <p className={styles.storage}>Gasolio self di riferimento {dieselReference.price.toLocaleString("it-IT")} €/l · rilevazione del {dieselReference.date}. <a href="https://prezzomediocarburanti.it/regioni/veneto/">Fonte</a></p>}
+
         <form className={styles.card} key={`monthly-car-${month}`} onSubmit={event => {
           event.preventDefault();
           const next = { ...monthData };
           for (const key of ["km", "ev", "totalChargingCost"]) next[key] = readNumber(event.currentTarget, key);
+          next.sessionsComplete = new FormData(event.currentTarget).has("sessionsComplete");
           save({ ...data, months: { ...data.months, [month]: next } });
-        }}><h2>Totali del mese</h2><div className={styles.inputs}>{[["km","Distanza (km)"],["ev","Energia di ricarica (kWh)"],["totalChargingCost","Costo di tutte le ricariche (€)"]].map(([key,label])=><label key={key}>{label}<input name={key} type="number" step="any" min="0" defaultValue={monthData[key]??""}/></label>)}</div><button>Salva totali</button></form>
+        }}><h2>Totali del mese</h2><div className={styles.inputs}>{[["km","Distanza (km)"],["ev","Energia di ricarica (kWh)"],["totalChargingCost","Costo di tutte le ricariche (€)"]].map(([key,label])=><label key={key}>{label}<input name={key} type="number" step="any" min="0" defaultValue={monthData[key]??""}/></label>)}</div><label className={styles.checkLine}>
+          <input type="checkbox" name="sessionsComplete" defaultChecked={monthData.sessionsComplete} />
+          Ho registrato tutte le ricariche del mese. Usa le sessioni per calcolare i totali.
+        </label><button>Salva totali</button></form>
         <section className={styles.card}>
           <h2>Chilometri Tesla</h2>
           {present(monthData.km) && <p>Km del foglio: <strong>{number.format(monthData.km)} km</strong></p>}
@@ -354,14 +340,26 @@ function Ledger({storageKey,cloudEnabled}) {
           {odometer === null ? <p>Letture Tesla momentaneamente indisponibili.</p>
             : !newestDistance && <p>Nessuna lettura del contachilometri per il mese selezionato.</p>}
         </section>
-        <div className={styles.card}><h2>Ricariche</h2><p>{present(monthData.ev)?`Storico del foglio: ${number.format(monthData.ev)} kWh di ricarica${present(monthData.suc)?`, ${number.format(monthData.suc)} kWh Supercharger`:""}.`:""} Le singole sessioni sono mostrate a parte.</p>
+        <div className={styles.card}><h2>Completa i dati delle ricariche</h2>
+          <p>Indica il costo effettivo delle ricariche fuori casa o assegna una regola al luogo. A casa si applica il costo per kWh con FV del mese della ricarica.</p>
+          <p>{present(monthData.ev)?`Storico mensile: ${number.format(monthData.ev)} kWh di ricarica${present(monthData.suc)?`, ${number.format(monthData.suc)} kWh Supercharger`:""}.`:""}</p>
           <label>Importa sessioni JSON<input type="file" accept=".json,application/json" onChange={importCharges}/></label>
           <p>Formato: array con id, date (AAAA-MM-GG), place, kwh e costo opzionale in cost.</p>
           {teslaSessions === null && <p>Storico Tesla momentaneamente indisponibile.</p>}
-          {allCharges.length===0&&<p>Nessuna sessione per questo mese.</p>}
-          {[...toReview,...reviewed].map(s=><form key={s.id} className={styles.session} onSubmit={e=>{e.preventDefault();const cost=readNumber(e.currentTarget,"cost"); save({...data,sessions:[...data.sessions.filter(item=>item.id!==s.id),{...s,cost}]});}}>
-            <span>{s.date} · {s.place} · {number.format(s.kwh)} kWh · {price(s,data)===null?"Costo da inserire":money(price(s,data))}</span>
-            <label>Costo effettivo (€)<input name="cost" type="number" step=".01" min="0" defaultValue={s.cost??""}/></label><button>Salva costo</button>
+          <div className={styles.period} aria-label="Filtra le ricariche">
+            <button type="button" aria-pressed={sessionFilter === "missing"} onClick={() => setSessionFilter("missing")}>Da completare ({toReview.length})</button>
+            <button type="button" aria-pressed={sessionFilter === "all"} onClick={() => setSessionFilter("all")}>Tutte ({allCharges.length})</button>
+          </div>
+          {allCharges.length===0 ? <p>Nessuna sessione per questo mese.</p>
+            : sessionFilter === "missing" && !toReview.length ? <p>Tutte le sessioni registrate hanno un costo.</p> : null}
+
+          {(sessionFilter === "missing" ? toReview : [...toReview, ...reviewed]).map(s=><form key={s.id} className={styles.session} onSubmit={e=>{e.preventDefault();const cost=readNumber(e.currentTarget,"cost"); save({...data,sessions:[...data.sessions.filter(item=>item.id!==s.id),{...s,cost}]});}}>
+            <span>{s.date} · {s.place} · {number.format(s.kwh)} kWh · {sessionPrice(s)===null
+              ? data.places[placeKey(s.place)] === "home" ? "Costo per kWh del mese mancante" : "Costo da inserire"
+              : money(sessionPrice(s))}</span>
+            {data.places[placeKey(s.place)] !== "home" && <>
+              <label>Costo effettivo (€)<input name="cost" type="number" step=".01" min="0" defaultValue={s.cost??""}/></label><button>Salva costo</button>
+            </>}
           </form>)}
         </div>
         <form className={styles.card} key={month} onSubmit={e=>{e.preventDefault();const form=e.currentTarget, values=new FormData(form);const date=values.get("date"), place=values.get("place").trim();if(!place)return;
@@ -370,11 +368,21 @@ function Ledger({storageKey,cloudEnabled}) {
           <label>Energia (kWh)<input name="kwh" type="number" step=".01" min="0" required/></label><label>Costo effettivo (€)<input name="cost" type="number" step=".01" min="0"/></label></div><button>Aggiungi</button>
         </form>
         <form className={styles.card} onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget),place=f.get("place").trim().toLocaleLowerCase("it");if(place)save({...data,places:{...data.places,[place]:f.get("rule")}});}}>
-          <h2>Regole per luogo</h2><div className={styles.inputs}><label>Luogo<input name="place" required/></label><label>Costo<select name="rule"><option value="free">Gratuito</option><option value="home">Tariffa di casa</option><option value="manual">Da indicare per ogni ricarica</option></select></label></div>
-          <button>Salva regola</button><ul>{Object.entries(data.places).map(([name,value])=><li key={name}>{name} · {{free:"Gratuito",home:"Tariffa di casa",manual:"Costo manuale"}[value]}</li>)}</ul>
+          <h2>Regole per luogo</h2><div className={styles.inputs}><label>Luogo<input name="place" required/></label><label>Costo<select name="rule"><option value="free">Gratuito</option><option value="home">Costo per kWh con FV del mese</option><option value="manual">Da indicare per ogni ricarica</option></select></label></div>
+          <button>Salva regola</button><ul>{Object.entries(data.places).map(([name,value])=><li key={name}>{name} · {{free:"Gratuito",home:"Costo per kWh con FV del mese",manual:"Costo manuale"}[value]}</li>)}</ul>
         </form>
       </>}
       {tab===5 && <>
+        <div className={styles.period} aria-label="Periodo del bilancio">{[["month","Mese"],["year","Anno"],["all","Tutto lo storico"]].map(([value,label]) => <button key={value} aria-pressed={scope===value} onClick={()=>setScope(value)}>{label}</button>)}</div>
+          <article className={styles.comparison}><h2>Jaecoo · ricarica a casa</h2>
+            <strong className={styles.kpiValue}>{money(sum(jaecooRows.map(row=>row.cost)))}</strong>
+            <p>{jaecooRows.some(row=>present(row.cost)) ? "Energia misurata × costo per kWh con FV del mese" : "Costo stimato dalle misure Shelly"}</p>
+            <p>{jaecooRows.length ? `${number.format(sum(jaecooRows.map(row=>row.energy)))} kWh stimati dai campioni`
+              : jaecoo?.key === jaecooYears && jaecoo.error ? "Misure temporaneamente indisponibili" : "Nessun dato disponibile per il periodo"}</p>
+            {jaecooRows.some(row=>!present(row.cost)) && <small>Per alcuni mesi manca il costo per kWh con FV.</small>}
+          </article>
+      </>}
+      {tab===6 && <>
         <form className={styles.card} key={month} onSubmit={e=>{e.preventDefault(); const f=e.currentTarget;save({...data,params:{...data.params,cost:readNumber(f,"cost"),deduction:readNumber(f,"deduction")??50,carPremium:readNumber(f,"carPremium"),dieselConsumption:readNumber(f,"dieselConsumption")},rates:{...data.rates,[month]:{buy:readNumber(f,"buy"),sell:readNumber(f,"sell"),diesel:readNumber(f,"diesel")}}});}}>
           <h2>Impianto e tariffe</h2><p>Le tariffe entrano in vigore dal mese selezionato.</p><div className={styles.inputs}>
           {[[ "cost","Costo impianto (€)"],["deduction","Detrazione (%)"],["buy","Acquisto (€/kWh)"],["sell","Immissione stimata (€/kWh)"],["diesel","Gasolio (€/l)"],["dieselConsumption","Consumo auto diesel (l/100 km)"],["carPremium","Sovrapprezzo Tesla rispetto al diesel (€)"]].map(([key,label])=><label key={key}>{label}<input name={key} type="number" min="0" max={key==="deduction"?100:undefined} step="any" defaultValue={effective[key]??""}/></label>)}</div><button>Salva parametri</button>

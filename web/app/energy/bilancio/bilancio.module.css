@@ -130,3 +130,5 @@
 .comparison .delta { background: #e3efe4; color: var(--good); }
 .comparison .delta[data-negative=true] { color: var(--warm); }
 .session { border-color: var(--line); }
+.page .checkLine { display: flex; align-items: flex-start; margin: .5rem 0 .85rem; gap: .55rem; }
+.page .checkLine input { width: auto; margin: .2rem 0 0; accent-color: var(--good); }

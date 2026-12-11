@@ -46,8 +46,11 @@ export function calculateMonth(item, params, sessions, sessionPrice, reference =
   const prices = sessions.map(sessionPrice);
   const missingPrices = prices.filter(value => !present(value)).length;
   const sheetCost = present(item.evCost) && present(item.sucCost) ? item.evCost + item.sucCost : null;
-  const chargingCost = item.totalChargingCost ?? sheetCost;
   const knownSessionCost = sum(prices);
+  const sessionEnergy = sum(sessions.map(session => session.kwh));
+  const chargingCost = item.sessionsComplete
+    ? (missingPrices ? null : knownSessionCost ?? 0)
+    : item.totalChargingCost ?? sheetCost;
   const historicalDiesel = item.historicalDiesel ?? item.source?.[24];
   const estimatedKm = item.estimatedKm ?? item.source?.[23];
   const dieselPrice = params.diesel ?? (present(historicalDiesel) && historicalDiesel > 0 ? historicalDiesel : reference);
@@ -63,8 +66,9 @@ export function calculateMonth(item, params, sessions, sessionPrice, reference =
     estimated: !present(item.bill) || !present(item.gse),
     chargingCost, knownSessionCost, missingPrices, dieselCost,
     dieselReferenceUsed: !present(params.diesel) && !(historicalDiesel > 0) && present(dieselCost),
-    ledgerEnergy: present(item.ev) && present(item.suc) ? item.ev + item.suc : item.ev ?? item.suc,
-    sessionEnergy: sum(sessions.map(session => session.kwh)),
+    ledgerEnergy: item.sessionsComplete ? sessionEnergy ?? 0
+      : present(item.ev) && present(item.suc) ? item.ev + item.suc : item.ev ?? item.suc,
+    sessionEnergy,
     carSaving: present(chargingCost) && present(dieselCost) ? dieselCost - chargingCost : null,
   };
 }
@@ -84,6 +88,12 @@ export function monthlyComparisons(history, month, field) {
     percent: present(current) && present(reference) && reference !== 0
       ? (current - reference) / Math.abs(reference) : null,
   }));
+}
+
+export function teslaSessionCost(session, rule, monthlyRate) {
+  if (rule === "home") return present(monthlyRate) ? session.kwh * monthlyRate : null;
+  if (present(session.cost)) return session.cost;
+  return rule === "free" ? 0 : null;
 }
 
 export function sum(values) {

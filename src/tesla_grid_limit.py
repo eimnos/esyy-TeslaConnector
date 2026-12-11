@@ -11,7 +11,7 @@ class Decision:
 
 
 class GridChargeLimit:
-    def __init__(self, min_amps: int, max_amps: int, limit_w: int = 6000):
+    def __init__(self, min_amps: int, max_amps: int = 15, limit_w: int = 6000):
         if not 0 < min_amps <= max_amps or limit_w <= 300:
             raise ValueError("Invalid circuit or grid limit")
         self.min_amps = min_amps
@@ -41,7 +41,7 @@ class GridChargeLimit:
         net_import = grid_import_w - grid_export_w
         room = floor((self.limit_w - 300 - net_import) / watts_per_amp + current_amps)
         target = min(room, self.max_amps)
-        if net_import > self.limit_w:
+        if net_import > self.limit_w or current_amps > self.max_amps:
             self.headroom_since = None
             return Decision("pause_needed") if target < self.min_amps else Decision("reduce", target)
 

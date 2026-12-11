@@ -83,13 +83,15 @@ export default function PlantFlow({ measurements, current, timestamp, weather, t
   const climateKnown = current && Number.isFinite(climatePower) && climatePower >= 0;
   const climateActive = climateKnown && climatePower > 0;
   const vehicleLoad = subtractTesla ? teslaPower : 0;
-  const jaecooPower = measurements.jaecoo_power_w;
+  const liveJaecoo = measurements.jaecoo_power_w;
+  const lastJaecooAt = Date.parse(lastJaecoo?.sample_timestamp);
+  const jaecooAge = Date.now() - lastJaecooAt;
+  const sampleGap = homeObserved - lastJaecooAt;
+  const jaecooRecent = current && sampleGap > 0 && sampleGap <= 20000 && jaecooAge <= 20000;
+  const jaecooPower = Number.isFinite(liveJaecoo) ? liveJaecoo
+    : jaecooRecent ? lastJaecoo.sample.measurements.jaecoo_power_w : null;
   const jaecooKnown = current && Number.isFinite(jaecooPower) && jaecooPower >= 0;
   const jaecooActive = jaecooKnown && jaecooPower > 0;
-  const jaecooAge = Date.now() - Date.parse(lastJaecoo?.sample_timestamp);
-  const jaecooRecent = current && !jaecooKnown && jaecooAge >= 0 && jaecooAge <= 35000;
-  const jaecooDisplayed = jaecooKnown ? jaecooPower
-    : jaecooRecent ? lastJaecoo.sample.measurements.jaecoo_power_w : null;
   const subtractJaecoo = jaecooActive && Number.isFinite(home) && home >= vehicleLoad + jaecooPower;
   const separateVehicles = vehicleLoad + (subtractJaecoo ? jaecooPower : 0);
   const subtractClimate = climateActive && Number.isFinite(home) && home >= separateVehicles + climatePower;
@@ -154,9 +156,8 @@ export default function PlantFlow({ measurements, current, timestamp, weather, t
             </svg>
             <Pin onSelect={onSelect} area="climate" label="Clima" value={climateKnown ? climatePower : null}
               caption={climateKnown ? undefined : "In attesa Shelly"} active={climateActive} />
-            <Pin area="jaecoo" label="Jaecoo 7" onSelect={onSelect} value={jaecooDisplayed}
-              caption={jaecooActive ? "In ricarica" : jaecooKnown ? "Presa a riposo"
-                : jaecooRecent ? "Ultimo dato" : "Misura non disponibile"} active={jaecooActive} />
+            <Pin area="jaecoo" label="Jaecoo 7" onSelect={onSelect} value={jaecooKnown ? jaecooPower : null}
+              caption={jaecooActive ? "In ricarica" : jaecooKnown ? "Presa a riposo" : "Misura non disponibile"} active={jaecooActive} />
           </div>
         </div>
         {weather?.scene === "fog" && <div className={styles.fogBanks} aria-hidden="true" />}

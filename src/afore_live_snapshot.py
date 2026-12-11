@@ -13,6 +13,8 @@ from pathlib import Path
 from src.afore_reader import AforeBattery, AforeReader, AforeSnapshot
 from src.config import load_config
 from src.shelly_jaecoo import read_jaecoo
+from src.afore_windows_secret import credential_path
+from src.tesla_grid_preview import observe_grid
 
 
 def snapshot_payload(
@@ -95,6 +97,8 @@ def collect_once(
         payload["measurements"].update(read_jaecoo(output.with_name("jaecoo_shelly.json")))
         enqueue_snapshot(queue, payload)
     save_snapshot(output, payload)
+    if queue is not None and os.name == "nt":
+        observe_grid(payload, credential_path().with_name("tesla-alert-latest.json"))
     return sample.timestamp_utc
 
 

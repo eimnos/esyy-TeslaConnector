@@ -56,6 +56,9 @@ export function calculateMonth(item, params, sessions, sessionPrice, reference =
     ? distance * params.dieselConsumption * dieselPrice / 100 : null;
   return {
     ...item, estimatedKm, distance, baseline, bill, gse, net, billActual: present(item.bill),
+    gseActual: present(item.gse),
+    actualUnit: item.use > 0 && present(net) ? net / item.use : null,
+    baselineUnit: item.use > 0 && present(baseline) ? baseline / item.use : null,
     saving: present(baseline) && present(net) ? baseline - net : null,
     estimated: !present(item.bill) || !present(item.gse),
     chargingCost, knownSessionCost, missingPrices, dieselCost,
@@ -64,6 +67,23 @@ export function calculateMonth(item, params, sessions, sessionPrice, reference =
     sessionEnergy: sum(sessions.map(session => session.kwh)),
     carSaving: present(chargingCost) && present(dieselCost) ? dieselCost - chargingCost : null,
   };
+}
+
+export function monthlyComparisons(history, month, field) {
+  const [year, selected] = month.split("-").map(Number);
+  const offset = months => new Date(Date.UTC(year, selected - 1 + months, 1)).toISOString().slice(0, 7);
+  const read = months => history.find(row => row.month === offset(months))?.[field];
+  const recent = [-1, -2, -3].map(read);
+  const current = read(0);
+  return [
+    ["Mese precedente", read(-1)],
+    ["Stesso mese anno scorso", read(-12)],
+    ["Media 3 mesi precedenti", recent.every(present) ? sum(recent) / 3 : null],
+  ].map(([label, reference]) => ({
+    label, reference, change: present(current) && present(reference) ? current - reference : null,
+    percent: present(current) && present(reference) && reference !== 0
+      ? (current - reference) / Math.abs(reference) : null,
+  }));
 }
 
 export function sum(values) {

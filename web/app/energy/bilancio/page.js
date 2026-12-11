@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { readEnergyTotals, readLedgerSeed, readTeslaChargeHistory, readTeslaOdometer, useEnergyCloud } from "../use-energy-cloud";
+import { readEnergyDay, readEnergyTotals, readLedgerSeed, readTeslaChargeHistory, readTeslaOdometer, useEnergyCloud } from "../use-energy-cloud";
 import EnergyNav from "../energy-nav";
 import styles from "./bilancio.module.css";
-import { calculateMonth, dieselReference, present, recovery, sum, totals } from "./metrics.mjs";
+import { calculateMonth, dieselReference, extendSheetMonth, present, recovery, sheetCutoff, solarmanCutoff, sum, totals } from "./metrics.mjs";
 
 const sections = ["Riepilogo", "Fotovoltaico", "Bollette", "GSE", "Ricariche", "Parametri"];
 const euro = new Intl.NumberFormat("it-IT", {style:"currency", currency:"EUR"});
@@ -77,6 +77,11 @@ function Ledger({storageKey,cloudEnabled}) {
   const [teslaSessions,setTeslaSessions] = useState([]);
   const [fuel, setFuel] = useState(null);
   const [jaecoo, setJaecoo] = useState(null);
+  const [afore, setAfore] = useState(null);
+  const cutoffMonth = sheetCutoff.slice(0, 7);
+  const cutoffDay = sheetCutoff.slice(0, 10);
+  const solarmanDay = solarmanCutoff.slice(0, 10);
+  const includesCutoff = scope === "all" || (scope === "year" ? month.slice(0, 4) === cutoffMonth.slice(0, 4) : month === cutoffMonth);
   const selectedYear = month.slice(0, 4);
   const jaecooYears = scope === "all" ? [...new Set([selectedYear, ...Object.keys(data?.months ?? {}).map(key=>key.slice(0,4))])].sort().join(",") : selectedYear;
   const touch=useRef(null);
@@ -123,6 +128,20 @@ function Ledger({storageKey,cloudEnabled}) {
       });
     return () => controller.abort();
   }, [cloudEnabled,jaecooYears]);
+  useEffect(() => {
+    if (!cloudEnabled || !includesCutoff) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    Promise.allSettled([readEnergyDay(signal, cutoffDay), readEnergyDay(signal, solarmanDay),
+      readEnergyTotals(signal, cutoffMonth, "month")]).then(([first, last, days]) => {
+      if (!signal.aborted) setAfore({
+        samples: [...(first.value ?? []), ...(last.value ?? [])],
+        days: days.value,
+        error: [first, last, days].some(result => result.status === "rejected"),
+      });
+    });
+    return () => controller.abort();
+  }, [cloudEnabled, includesCutoff, cutoffDay, solarmanDay, cutoffMonth]);
   function save(next,message="Salvato su questo dispositivo.") {
     try { localStorage.setItem(storageKey,JSON.stringify(next)); setData(next); setNotice(message); }
     catch { setNotice("Salvataggio locale non riuscito."); }
@@ -135,7 +154,11 @@ function Ledger({storageKey,cloudEnabled}) {
   const knownDistance = oldestDistance && newestDistance !== oldestDistance &&
     newestDistance.odometer_km >= oldestDistance.odometer_km;
   const effective=effectiveParams(data,month);
-  const series=Object.keys(data.months).sort().slice(-12).map(date=>({date,value:balance(data.months[date],effectiveParams(data,date))?.savings}));
+  const reportMonth = key => {
+    const item = data.months[key] ?? {};
+    return key === cutoffMonth ? extendSheetMonth(item, afore?.samples, afore?.days) : item;
+  };
+  const series=Object.keys(data.months).sort().slice(-12).map(date=>({date,value:balance(reportMonth(date),effectiveParams(data,date))?.savings}));
   const scale=Math.max(1,...series.map(item=>Math.abs(item.value ?? 0)));
   const missing=[!present(monthData.bill)&&"Importo bolletta",!present(monthData.gse)&&"Ricavo GSE"].filter(Boolean);
   const charges = new Map((teslaSessions ?? []).map(session => [session.id, session]));
@@ -149,7 +172,7 @@ function Ledger({storageKey,cloudEnabled}) {
   const allCharges = byMonth.get(month) ?? [];
   const latestMonth = ledgerMonth.format(new Date());
   const history = [...new Set([...Object.keys(data.months), ...byMonth.keys(), month])].sort().map(key => ({
-    month: key, ...calculateMonth(data.months[key] ?? {}, effectiveParams(data, key), byMonth.get(key) ?? [],
+    month: key, ...calculateMonth(reportMonth(key), effectiveParams(data, key), byMonth.get(key) ?? [],
       session => price(session, data), key === latestMonth ? fuel?.price : undefined),
   }));
   const selectedMonths = history.filter(row => scope === "all" || (scope === "year" ? row.month.startsWith(month.slice(0, 4)) : row.month === month));
@@ -283,6 +306,12 @@ function Ledger({storageKey,cloudEnabled}) {
           ]}/>
         {liveFuelUsed && <p className={styles.storage}>Gasolio self in Veneto {fuel.price.toLocaleString("it-IT")} €/l · {fuel.date.split("-").reverse().join("/")} · <a href={fuel.source || "https://www.mimit.gov.it/index.php/it/open-data/elenco-dataset/carburanti-prezzi-praticati-e-anagrafica-degli-impianti"}>{fuel.source ? "Rilevazione MIMIT ripubblicata" : "Media calcolata sui dati MIMIT"}</a>.</p>}
         {referenceUsed && <p className={styles.storage}>Gasolio self di riferimento {dieselReference.price.toLocaleString("it-IT")} €/l · rilevazione del {dieselReference.date}. <a href="https://prezzomediocarburanti.it/regioni/veneto/">Fonte</a></p>}
+        {includesCutoff && <p className={styles.storage}>
+          Per i valori importati di dicembre, il Bilancio parte dal foglio del 10/12 alle 19:22 e aggiunge le stime Solarman fino all’11/12 alle 16:55.
+          Le misure Afore disponibili coprono il buco dell’export e proseguono dopo le 16:55. Gli intervalli privi di misure restano scoperti.
+          {cloudEnabled && (afore?.error ? " Alcune misure Afore sono temporaneamente indisponibili."
+            : !afore ? " Caricamento delle misure Afore…" : "")}
+        </p>}
         <p className={styles.storage}>Il capitale FV è al netto della detrazione nominale. La previsione usa la media dei mesi chiusi disponibili negli ultimi 12 mesi, con almeno tre mesi di dati confrontabili.</p>
         {series.some(item=>present(item.value))&&<section className={styles.card}><h2>Risparmio mensile</h2><div className={styles.graph}>
           {series.map(item=><button type="button" className={styles.graphMonth} key={item.date} onClick={()=>setMonth(item.date)} aria-label={`${item.date}: ${money(item.value)}`} aria-pressed={month===item.date}>

@@ -1,5 +1,42 @@
 export const present = value => typeof value === "number" && Number.isFinite(value);
 export const dieselReference = { price: 2.157, date: "11/12/2026" };
+export const sheetCutoff = "2026-12-10T19:22:00+01:00";
+export const solarmanCutoff = "2026-12-11T16:55:00+01:00";
+const solarmanGapStart = Date.parse("2026-12-10T23:45:00+01:00");
+const solarmanGapEnd = Date.parse("2026-12-11T00:05:00+01:00");
+
+// Energy integrated from the five-minute Solarman export after the sheet snapshot.
+const meterFields = [
+  ["use", 2, 409.3, 49.9685133333, "home", "load_power_w"],
+  ["buy", 3, 357.2, 42.662455, "grid", "grid_import_w"],
+  ["sold", 4, 29.9, 1.8016666667, "export", "grid_export_w"],
+];
+
+export function extendSheetMonth(item, cutoffSamples = [], dailyTotals = []) {
+  const cutoff = Date.parse(solarmanCutoff);
+  const result = { ...item };
+  for (const [field, index, baseline, solarmanEnergy, metric, power] of meterFields) {
+    if (item[field] !== baseline || item.source?.[index] !== baseline) continue;
+    const increments = dailyTotals
+      .filter(row => row.bucket > solarmanCutoff.slice(0, 10))
+      .map(row => row.measurements?.[metric]);
+    for (let i = 1; i < cutoffSamples.length; i++) {
+      const previous = cutoffSamples[i - 1];
+      const current = cutoffSamples[i];
+      const start = Date.parse(previous.sample_timestamp);
+      const end = Date.parse(current.sample_timestamp);
+      const elapsed = (end - start) / 1000;
+      const a = previous.measurements?.[power];
+      const b = current.measurements?.[power];
+      const inGap = start >= solarmanGapStart && end <= solarmanGapEnd;
+      if ((start >= cutoff || inGap) && elapsed > 0 && elapsed <= 25 && present(a) && present(b)) {
+        increments.push((Math.max(0, a) + Math.max(0, b)) * elapsed / 7200000);
+      }
+    }
+    result[field] += solarmanEnergy + (sum(increments) ?? 0);
+  }
+  return result;
+}
 
 export function calculateMonth(item, params, sessions, sessionPrice, reference = dieselReference.price) {
   const baseline = present(item.use) && present(params.buy) ? item.use * params.buy : null;

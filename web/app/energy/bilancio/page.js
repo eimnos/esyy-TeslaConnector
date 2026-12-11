@@ -267,13 +267,13 @@ function Ledger({storageKey,cloudEnabled}) {
               <div><dt>Con FV</dt><dd>{formatMetric(current.actualUnit, "€/kWh")}</dd><small>{costSource(current)}</small></div>
               <div><dt>Senza FV</dt><dd>{formatMetric(current.baselineUnit, "€/kWh")}</dd><small>Stima alla tariffa di acquisto</small></div>
             </dl>
-            <Trends rows={monthlyComparisons(history, month, "actualUnit")} unit="€/kWh" lowerIsBetter />
+            <Trends rows={monthlyComparisons(history, month, "actualUnit")} unit="€/kWh" />
           </article>
           <div className={styles.meterGrid}>
             {[["use", "Consumato"], ["buy", "Acquistato"], ["sold", "Venduto"]].map(([field, label]) =>
               <article className={styles.kpi} key={field}>
                 <h3>{label}</h3><strong className={styles.meterValue}>{formatMetric(current[field], "kWh")}</strong>
-                <Trends rows={monthlyComparisons(history, month, field)} unit="kWh" />
+                <Trends rows={monthlyComparisons(history, month, field)} unit="kWh" higherIsBetter={field === "sold"} />
               </article>)}
           </div>
           {missing.length > 0 && <div className={styles.missing}>
@@ -418,15 +418,25 @@ function Savings({row}) {
   </article>;
 }
 
-function Trends({rows, unit, lowerIsBetter = false}) {
-  return <dl className={styles.trends}>{rows.map(({label, reference, change, percent: variation}) =>
-    <div key={label}>
+function Trends({rows, unit, higherIsBetter = false}) {
+  return <dl className={styles.trends}>{rows.map(({label, reference, change, percent: variation}) => {
+    const direction = present(change) ? Math.sign(change) : null;
+    const outcome = direction ? (direction === (higherIsBetter ? 1 : -1) ? "better" : "worse") : undefined;
+    return <div key={label}>
       <dt>{label}{present(reference) && <small>{formatMetric(reference, unit)}</small>}</dt>
-      <dd data-improved={lowerIsBetter && present(change) ? change < 0 : undefined}>
-        {present(change) ? <>{change > 0 ? "+" : ""}{formatMetric(change, unit)}
-          {present(variation) && <small>{percent.format(variation)}</small>}</> : "N/D"}
+      <dd>
+        {direction === null ? "N/D" : <>
+          <span className={styles.trendValue}>
+            <span className={styles.trendIcon} data-outcome={outcome} role="img"
+              aria-label={outcome === "better" ? "Favorevole" : outcome === "worse" ? "Sfavorevole" : "Invariato"}>
+              {direction > 0 ? "↑" : direction < 0 ? "↓" : "→"}
+            </span>
+            {change > 0 ? "+" : ""}{formatMetric(change, unit)}
+          </span>
+          {present(variation) && <small>{percent.format(variation)}</small>}</>}
       </dd>
-    </div>)}</dl>;
+    </div>;
+  })}</dl>;
 }
 
 function PeriodSummary({title, rows}) {

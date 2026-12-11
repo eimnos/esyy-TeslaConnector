@@ -103,7 +103,20 @@
 .trends dt, .trends dd { font-size: .84rem; }
 .trends dd { margin: 0; text-align: right; font-weight: 650; }
 .trends small { display: block; margin-top: .13rem; }
-.trends dd[data-improved=true] { color: var(--good); }
+.trendValue { display: inline-flex; gap: .35rem; align-items: center; }
+.trendIcon {
+  display: inline-grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 50%;
+  background: #e7ede7;
+  color: var(--muted);
+  font-size: .9rem;
+  line-height: 1;
+}
+.trendIcon[data-outcome=better] { background: #dceee0; color: var(--good); }
+.trendIcon[data-outcome=worse] { background: #f5e1da; color: #983b2d; }
 .documentForm { padding: .85rem 0; border-bottom: 1px solid var(--line); }
 .documentActions { display: flex; gap: .5rem; }
 .documentList { list-style: none; padding: 0; display: grid; gap: .5rem; margin: .8rem 0 0; }

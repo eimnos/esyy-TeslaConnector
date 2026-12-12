@@ -1,6 +1,7 @@
 import { Space_Grotesk, IBM_Plex_Mono } from "next/font/google";
 import Link from "next/link";
 import "./globals.css";
+import { EnergyProvider } from "./energy/use-energy-cloud";
 
 const displayFont = Space_Grotesk({
   subsets: ["latin"],
@@ -39,7 +40,7 @@ export default function RootLayout({ children }) {
             <Link href="/ems">EMS · sola lettura</Link>
           </nav>
         </header>
-        <main className="main-content">{children}</main>
+        <main className="main-content"><EnergyProvider>{children}</EnergyProvider></main>
       </body>
     </html>
   );

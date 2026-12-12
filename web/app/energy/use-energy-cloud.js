@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
+import { preload } from "react-dom";
 import { createClient } from "@supabase/supabase-js";
 
 const url = process.env.NEXT_PUBLIC_ENERGY_SUPABASE_URL;
@@ -35,7 +37,20 @@ export async function readLedgerSeed() {
   return data?.sample ?? null;
 }
 
+const EnergyContext = createContext(null);
+
+export function EnergyProvider({ children }) {
+  const path = usePathname();
+  if (path === "/energy") preload("/energy-home-portrait.webp", { as: "image", fetchPriority: "high" });
+  if (path !== "/ems" && path !== "/energy" && !path?.startsWith("/energy/")) return children;
+  return <ConnectedEnergy live={path === "/energy"}>{children}</ConnectedEnergy>;
+}
+
 export function useEnergyCloud() {
+  return useContext(EnergyContext);
+}
+
+function ConnectedEnergy({ children, live }) {
   const [session, setSession] = useState(null);
   const [ready, setReady] = useState(!client);
   const [reading, setReading] = useState(null);
@@ -61,6 +76,8 @@ export function useEnergyCloud() {
     let lastTeslaRead = 0;
     let lastTeslaTimestamp;
     let lastConfirmedTesla;
+    let accessUntil = 0;
+    const controller = new AbortController();
 
     function teslaSamples() {
       return client.from("afore_telemetry_samples").select("sample")
@@ -103,20 +120,27 @@ export function useEnergyCloud() {
       if (!active || inFlight || document.visibilityState === "hidden") return;
       inFlight = true;
       try {
-        const access = await client.from("afore_site_readers").select("site_id")
-          .eq("site_id", siteId).maybeSingle();
-        if (!active) return;
-        if (access.error || !access.data) {
-          setReading({ userId, state: access.error ? "error" : "denied" });
-          setTeslaReading(null);
-          return;
+        if (Date.now() >= accessUntil) {
+          const access = await client.from("afore_site_readers").select("site_id")
+            .eq("site_id", siteId).abortSignal(controller.signal).maybeSingle();
+          if (!active) return;
+          if (access.error || !access.data) {
+            setReading({ userId, state: access.error ? "error" : "denied" });
+            setTeslaReading(null);
+            return;
+          }
+          accessUntil = Date.now() + 30000;
+          setReading(previous => previous?.userId === userId && previous.state === "ready"
+            ? previous : { userId, state: "empty" });
         }
+        if (!live) return;
         void refreshTesla();
         const result = await client.from("afore_telemetry_samples")
           .select("sample,sample_timestamp").eq("site_id", siteId).eq("source", "afore_solarman_v5")
-          .order("sample_timestamp", { ascending: false }).limit(4);
+          .order("sample_timestamp", { ascending: false }).limit(4).abortSignal(controller.signal);
         if (!active) return;
         if (result.error) {
+          accessUntil = 0;
           setReading({ userId, state: "error" });
         } else if (result.data.length) {
           const { sample, sample_timestamp } = result.data[0];
@@ -127,6 +151,7 @@ export function useEnergyCloud() {
           setReading({ userId, state: "empty" });
         }
       } catch {
+        accessUntil = 0;
         if (active) setReading({ userId, state: "error" });
       } finally {
         inFlight = false;
@@ -137,10 +162,11 @@ export function useEnergyCloud() {
     document.addEventListener("visibilitychange", refresh);
     return () => {
       active = false;
+      controller.abort();
       clearInterval(timer);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [userId]);
+  }, [userId, live]);
 
   useEffect(() => {
     const remaining = Date.parse(teslaReading?.sample?.valid_until) - Date.now();
@@ -174,12 +200,13 @@ export function useEnergyCloud() {
     }
   }
 
-  return {
+  const value = {
     configured: Boolean(client), ready, session, pending, authError,
     reading: userId && reading?.userId === userId ? reading : null,
     tesla: userId && teslaReading?.userId === userId ? teslaReading.sample : null,
     signIn: () => changeSession(true), signOut: () => changeSession(false)
   };
+  return <EnergyContext.Provider value={value}>{children}</EnergyContext.Provider>;
 }
 const romeDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Rome" });
 

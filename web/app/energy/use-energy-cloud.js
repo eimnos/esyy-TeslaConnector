@@ -303,3 +303,12 @@ export async function readTeslaChargeHistory() {
       Math.abs(Date.parse(invoice.sample_timestamp) - Date.parse(row.sample_timestamp)) <= 300000 &&
       Math.abs(invoice.kwh - row.kwh) <= Math.max(2, invoice.kwh * .2)));
 }
+
+export async function diagnosticRows(events, signal, before, limit) {
+  let q=client.from("afore_telemetry_samples").select(events?"sample":"sample_timestamp,m:sample->measurements,alerts:sample->alerts")
+    .eq("site_id",siteId).eq("source",events?"energy_diagnostics":"afore_solarman_v5");
+  if(before) q=q.lt("sample_timestamp",before);
+  const {data,error}=await q.order("sample_timestamp",{ascending:false}).limit(limit).abortSignal(signal);
+  if(error) throw error;
+  return events?data.map(r=>r.sample):data;
+}

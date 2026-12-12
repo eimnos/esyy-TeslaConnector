@@ -26,6 +26,10 @@ def read_jaecoo(config_path: Path) -> dict:
             for value in (power, energy)
         ):
             return {}
-        return {"jaecoo_power_w": power, "jaecoo_total_wh": energy}
+        result = {"jaecoo_power_w": power, "jaecoo_total_wh": energy}
+        voltage = meter.get("voltage")
+        if type(voltage) in (float,int) and 0 <= voltage <= 400:
+            result["shelly_v"] = voltage
+        return result
     except (OSError, ValueError, TypeError, KeyError, AttributeError):
         return {}

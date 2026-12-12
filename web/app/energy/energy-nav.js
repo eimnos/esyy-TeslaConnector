@@ -2,9 +2,11 @@
 
 import { useState } from "react";
 import styles from "./energy.module.css";
+import { useRouter } from "next/navigation";
 import Link from "next/link";
 
 export default function EnergyNav({ current, actions, status }) {
+  const router = useRouter();
   const [expanded, setExpanded] = useState(false);
   const [destination, setDestination] = useState(null);
   const links = [["energy","Energia","/energy","ϟ"],["charts","Grafici","/energy/grafici","⌁"],["balance","Bilancio","/energy/bilancio","▤"],["ems","EMS","/ems","⚙"]];
@@ -19,6 +21,7 @@ export default function EnergyNav({ current, actions, status }) {
         <span aria-hidden="true">⋯</span>Altro
       </button>
       <div id="energy-more-actions" className={styles.morePanel} hidden={!expanded && !status}>
+        <button type="button" onClick={()=>{setExpanded(false); router.push("/energy/diagnostica");}}>Diagnostica</button>
         {actions.map(({ label, disabled, run }) => <button key={label} type="button" disabled={disabled}
           onClick={() => { setExpanded(false); run(); }}>{label}</button>)}
         {status && <p role="alert">{status}</p>}

@@ -74,7 +74,7 @@ function Ledger({storageKey,cloudEnabled}) {
   const cutoffDay = sheetCutoff.slice(0, 10);
   const solarmanDay = solarmanCutoff.slice(0, 10);
   const selectedYear = month.slice(0, 4);
-  const jaecooYears = scope === "all" ? [...new Set([selectedYear, ...Object.keys(data?.months ?? {}).map(key=>key.slice(0,4))])].sort().join(",") : selectedYear;
+  const jaecooYears = [...new Set([selectedYear, ...Object.keys(data?.months ?? {}).map(key=>key.slice(0,4))])].sort().join(",");
   const touch=useRef(null);
   useEffect(()=>{
     try { setData(JSON.parse(localStorage.getItem(storageKey)) ?? {months:{},params:defaults,rates:{},sessions:[],places:{casa:"home",lidl:"free"},headings:[]}); }
@@ -170,7 +170,11 @@ function Ledger({storageKey,cloudEnabled}) {
   const placeKey = place => place.trim().toLocaleLowerCase("it");
   const sessionPrice = session =>
     teslaSessionCost(session, data.places[placeKey(session.place)], solarRates.get(session.date.slice(0, 7)));
+  const production = new Map((jaecoo?.key === jaecooYears ? jaecoo.rows ?? [] : [])
+    .map(row => [row.bucket.slice(0, 7), row]));
   const history = [...new Set([...Object.keys(data.months), ...byMonth.keys(), month])].sort().map(key => ({
+    solar: production.get(key)?.measurements?.solar,
+    estimatedSolar: production.get(key)?.estimatedSolar,
     month: key, ...calculateMonth(reportMonth(key), effectiveParams(data, key), byMonth.get(key) ?? [],
       sessionPrice, key === latestMonth ? fuel?.price : undefined),
   }));
@@ -186,6 +190,7 @@ function Ledger({storageKey,cloudEnabled}) {
   const jaecooRows = (jaecoo?.key === jaecooYears ? jaecoo.rows ?? [] : []).flatMap(row => {
     const key = row.bucket.slice(0,7);
     if (scope === "month" && key !== month) return [];
+    if (scope === "year" && !key.startsWith(selectedYear)) return [];
     const energy = row.measurements?.jaecoo;
     const rate = solarRates.get(key);
     return present(energy) ? [{ energy, cost:present(rate) ? energy*rate : null }] : [];
@@ -267,6 +272,13 @@ function Ledger({storageKey,cloudEnabled}) {
             <Trends rows={monthlyComparisons(history, month, "actualUnit")} unit="€/kWh" />
           </article>
           <div className={styles.meterGrid}>
+            <article className={styles.kpi}>
+              <h3>Produzione FV</h3>
+              <strong className={styles.meterValue}>{formatMetric(current.solar, "kWh")}</strong>
+              <small>{current.estimatedSolar ? "Copertura parziale · include stime dell’11 e 12 dicembre" :
+                present(current.solar) ? "Dai campioni disponibili" : "Produzione non disponibile"}</small>
+              <Trends rows={monthlyComparisons(history, month, "solar")} unit="kWh" higherIsBetter />
+            </article>
             {[["use", "Consumato"], ["buy", "Acquistato"], ["sold", "Venduto"]].map(([field, label]) =>
               <article className={styles.kpi} key={field}>
                 <h3>{label}</h3><strong className={styles.meterValue}>{formatMetric(current[field], "kWh")}</strong>
@@ -490,6 +502,8 @@ function PeriodSummary({title, rows}) {
     <small>Risparmio su {comparable.length} {comparable.length === 1 ? "mese confrontabile" : "mesi confrontabili"}
       {comparable.some(row => row.estimated) && " · include stime"}</small>
     <dl className={styles.trends}>
+      <div><dt>Produzione FV<small>{rows.some(row => row.estimatedSolar) ? "Parziale · include stime" : "Campioni disponibili"}</small></dt>
+        <dd>{formatMetric(sum(rows.map(row => row.solar)), "kWh")}</dd></div>
       {[["net", "Costo con FV"], ["baseline", "Costo senza FV"], ["use", "Consumato", "kWh"],
         ["buy", "Acquistato", "kWh"], ["sold", "Venduto", "kWh"]].map(([key, label, unit]) =>
         <div key={key}><dt>{label}</dt><dd>{formatMetric((unit ? energy : comparableTotals)[key].value, unit)}</dd></div>)}

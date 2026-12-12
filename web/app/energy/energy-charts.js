@@ -2,11 +2,12 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { series, summarize } from "./energy-details";
-import { energyDate, readEnergyDay, readEnergyTotals } from "./use-energy-cloud";
+import { homeSeries } from "../../lib/net-home.mjs";
+import { readHomeCharges, energyDate, readEnergyDay, readEnergyTotals } from "./use-energy-cloud";
 import EnergyNav from "./energy-nav";
 import styles from "./energy.module.css";
 
-const colors = { solar: "#ffcb68", home: "#81e8ba", grid: "#87caff", export: "#eea3d8", battery: "#c5a5ff", batteryCharge: "#ffc4a0", climate: "#d0e97a", soc: "#f4a8f3", jaecoo: "#b7f5ea" };
+const colors = { solar: "#ffcb68", home: "#81e8ba", netHome: "#ff906b", grid: "#87caff", export: "#eea3d8", battery: "#c5a5ff", batteryCharge: "#ffc4a0", climate: "#d0e97a", soc: "#f4a8f3", jaecoo: "#b7f5ea" };
 const windows = { day: [0, 1440], morning: [0, 720], afternoon: [720, 1440] };
 const hour = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Rome", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const kw = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 2 });
@@ -52,7 +53,20 @@ export default function EnergyCharts() {
     });
     return () => controller.abort();
   }, [query, range]);
-  const active = reading?.query === query && reading.range === range ? reading : null;
+  const showNet=selected.includes("netHome");
+  const [charges,setCharges]=useState(null);
+  useEffect(()=>{
+    if(!showNet)return;
+    const controller=new AbortController();
+    readHomeCharges(controller.signal,query,range).then(data=>{
+      if(!controller.signal.aborted)setCharges({query,range,data});
+    }).catch(()=>{if(!controller.signal.aborted)setCharges({query,range,error:true});});
+    return ()=>controller.abort();
+  },[showNet,query,range]);
+  const extra=showNet&&charges?.query===query&&charges.range===range?charges:null;
+  const raw = reading?.query === query && reading.range === range ? reading : null;
+  const active=useMemo(()=>raw?.rows&&extra?.data?
+    {...raw,rows:homeSeries(raw.rows,extra.data,range)}:raw,[raw,extra,range]);
   const daily = range === "day";
   const [year, month] = day.split("-").map(Number);
   const domain = daily ? windows[period] : [0.5, (range === "month" ? new Date(Date.UTC(year, month, 0)).getUTCDate() : 12) + 0.5];
@@ -256,6 +270,9 @@ export default function EnergyCharts() {
           return <li key={key}><span>{label}</span><strong>{point && Math.abs(point.minute - cursor) <= 0.5 ? `${kw.format(point.value)} ${key === "soc" ? "%" : unit}` : "—"}</strong></li>;
         })}</ul>}
       </>}
+    {showNet&&<small>{extra?.error?"Solo casa non disponibile. Errore lettura Tesla.":!extra?"Caricamento consumi separati…":
+      "Solo casa · stima al netto dei carichi misurati. I carichi senza misura, incluso il clima non monitorato, restano nel totale."+
+      (daily?"":" Tesla conteggiata nel periodo di inizio delle sessioni domestiche registrate.")}</small>}
     <div className={styles.chartSeries} aria-label="Serie da confrontare">
       {Object.entries(colors).map(([key, color]) => <button key={key} type="button" style={{ "--series": color }}
         aria-pressed={selected.includes(key)} onClick={() => toggleSeries(key)}>{key === "soc" ? "Batteria %" : series[key][0]}</button>)}

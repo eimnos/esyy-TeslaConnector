@@ -6,6 +6,7 @@ export const series = {
   grid: ["Prelievo dalla rete", "grid_import_w"],
   export: ["Immissione in rete", "grid_export_w"],
   solar: ["Fotovoltaico", "pv_power_w"],
+  netHome: ["Solo casa", "netHome"],
   home: ["Casa · consumo totale", "load_power_w"],
   battery: ["Batteria · scarica", "battery_power_w"],
   batteryCharge: ["Batteria · carica", "battery_power_w", -1],

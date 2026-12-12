@@ -312,3 +312,26 @@ export async function diagnosticRows(events, signal, before, limit) {
   if(error) throw error;
   return events?data.map(r=>r.sample):data;
 }
+
+export async function readHomeCharges(signal,day,range) {
+  const daily=range==="day";
+  const from=Date.parse(day+(daily?"":range==="month"?"-01":"-01-01")+"T00:00:00Z");
+  const end=new Date(from);
+  if(daily) end.setUTCDate(end.getUTCDate()+1);
+  else if(range==="month") end.setUTCMonth(end.getUTCMonth()+1);
+  else end.setUTCFullYear(end.getUTCFullYear()+1);
+  let cursor=new Date(from-3*3600000).toISOString();
+  const result=[];
+  while(!signal.aborted){
+    const {data,error}=await client.from("afore_telemetry_samples")
+      .select(daily?"sample_timestamp,home:sample->home_connected,state:sample->connection_state,observed:sample->observed_at,until:sample->valid_until,power:sample->measurements->tesla_charge_power_w":"sample_timestamp,home:sample->home,date:sample->date,kwh:sample->kwh")
+      .eq("site_id",siteId).eq("source",daily?"tesla_home":"tesla_charge_telemetry")
+      .gt("sample_timestamp",cursor).lt("sample_timestamp",end.toISOString())
+      .order("sample_timestamp").limit(900).abortSignal(signal);
+    if(error)throw error;
+    result.push(...data);
+    if(data.length<900)break;
+    cursor=data.at(-1).sample_timestamp;
+  }
+  return result;
+}

@@ -148,6 +148,8 @@ export default function EnergyCharts() {
 
   return <main className={styles.explorer} data-energy-shell>
     <h1>Grafici energia</h1>
+    {selected.includes("solar") && active?.rows?.some(row => row.estimatedSolar) &&
+      <small>Produzione FV in parte stimata dai flussi energetici dell’11 e 12 dicembre 2026.</small>}
     <div className={styles.chartFilters}>
       <label>Periodo <select value={range} onChange={event => { setRange(event.target.value); resetView(); }}>
         <option value="day">Giornaliero</option><option value="month">Mensile</option><option value="year">Annuale</option>

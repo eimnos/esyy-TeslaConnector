@@ -180,6 +180,18 @@ export async function readEnergyTotals(signal, date, range) {
     plant: siteId, first_day: start, last_day: end, resolution: range === "month" ? "day" : "month",
   }).abortSignal(signal);
   if (error) throw error;
+  if (start <= "2026-12-12" && end > "2026-12-11") {
+    const corrections = await client.from("afore_telemetry_samples").select("sample")
+      .eq("site_id", siteId).eq("source", "pv_reconstruction_v1").abortSignal(signal);
+    for (const { sample } of corrections.data ?? []) {
+      const bucket = range === "month" ? sample.day : sample.day.slice(0, 7) + "-01";
+      const row = data.find(item => item.bucket === bucket);
+      if (Number.isFinite(row?.measurements?.solar) && Number.isFinite(sample.additional_kwh)) {
+        row.measurements.solar += sample.additional_kwh;
+        row.estimatedSolar = true;
+      }
+    }
+  }
   return data;
 }
 
@@ -191,7 +203,7 @@ export async function readEnergyDay(signal, selectedDay = energyDate()) {
   let cursor = start.toISOString();
   while (!signal.aborted) {
     const { data, error } = await client.from("afore_telemetry_samples")
-      .select("sample_timestamp,measurements:sample->measurements")
+      .select("sample_timestamp,measurements:sample->measurements,mapping:sample->mapping")
       .eq("site_id", siteId).eq("source", "afore_solarman_v5")
       .gt("sample_timestamp", cursor).lte("sample_timestamp", end.toISOString())
       .order("sample_timestamp").limit(750).abortSignal(signal);
@@ -200,6 +212,19 @@ export async function readEnergyDay(signal, selectedDay = energyDate()) {
     rows.push(...data.filter(row => energyDate(new Date(row.sample_timestamp)) === selectedDay));
     cursor = data.at(-1).sample_timestamp;
     if (data.length < 750) break;
+  }
+  if (selectedDay === "2026-12-11" || selectedDay === "2026-12-12") {
+    for (const row of rows) {
+      if (row.mapping?.pv_register !== 560 || row.mapping.pv_registers) continue;
+      const m = row.measurements;
+      if (!(m?.pv_power_w > 0) || ![m.load_power_w, m.grid_export_w, m.grid_import_w,
+        m.battery_power_w].every(Number.isFinite)) continue;
+      const balance = m.load_power_w + m.grid_export_w - m.grid_import_w - m.battery_power_w;
+      if (balance > m.pv_power_w) {
+        m.pv_power_w = balance;
+        row.estimatedSolar = true;
+      }
+    }
   }
   return rows;
 }

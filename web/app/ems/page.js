@@ -1,10 +1,103 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import Link from "next/link";
+import { useEnergyCloud, readEmsPanel, submitEmsChange } from "../energy/use-energy-cloud";
+import styles from "./panel.module.css";
 import EnergyNav from "../energy/energy-nav";
 import { MAX_BACKUP_BYTES, parseBackup, inspectBackup } from "../../lib/ems-backup.mjs";
 
 export default function EmsPage() {
+  const cloud = useEnergyCloud();
+  const authorized = cloud.session && ["ready", "empty"].includes(cloud.reading?.state);
+  return <main className={styles.page} data-energy-shell lang="it">
+    <header><small>ESYY ENERGY · AFORE AF6K-SLP</small><h1>Gestione energia</h1></header>
+    {authorized ? <Panel key={cloud.session.user.id} /> : <Link href="/energy">Accedi da Energia per gestire l’inverter</Link>}
+    <details><summary>Analizza un backup locale</summary><Backup /></details>
+    <EnergyNav current="ems" />
+  </main>;
+}
+
+const date = new Intl.DateTimeFormat("it-IT", { dateStyle: "short", timeStyle: "medium", timeZone: "Europe/Rome" });
+const outcomes = { pending: "In attesa", processing: "Verifica in corso", verified: "Verificata",
+  failed: "Esito da verificare", conflict: "Configurazione cambiata o incompatibile", expired: "Scaduta" };
+
+function Panel() {
+  const [panel, setPanel] = useState(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  useEffect(() => {
+    let active = true;
+    let timer;
+    async function update() {
+      try {
+        const next = await readEmsPanel();
+        if (active) setPanel(next);
+      } catch {
+        if (active) setPanel(false);
+      }
+      if (active) timer = setTimeout(update, 10000);
+    }
+    update();
+    return () => { active = false; clearTimeout(timer); };
+  }, [refresh]);
+  if (!panel) return <p role="status">{panel === false ? "Lettura EMS indisponibile. Nuovo tentativo tra 10 secondi." : "Lettura inverter…"}</p>;
+  const { snapshot, requests } = panel;
+  const h = snapshot.holding;
+  const report = inspectBackup(snapshot);
+  const enabled = Boolean(h[207] & 16);
+  const stamp = Date.parse(snapshot.timestamp);
+  const stale = Math.abs(Date.now() - stamp) > 180000;
+  const used = requests.some(row => Date.parse(row.snapshot) === stamp);
+  const compatible = h[206] === 0 && [11, 27].includes(h[207]) && h[2500] === 0;
+  async function change() {
+    const action = enabled ? "Disattivare" : "Attivare";
+    if (!window.confirm(action + " la carica programmata dalla rete? Prima fascia " + report.firstAcSlot +
+      ". L’attivazione può comportare acquisti di energia e cambiare la priorità di autoconsumo.")) return;
+    setBusy(true);
+    setError("");
+    try {
+      await submitEmsChange(snapshot.timestamp, !enabled);
+      setRefresh(value => value + 1);
+    } catch (reason) { setError(reason.message); }
+    finally { setBusy(false); }
+  }
+  return <>
+    <section className={styles.overview}>
+      <small>Modalità inverter</small>
+      <h2>{h[2500] === 0 ? "Autoconsumo" : report.mode}</h2>
+      <span>{stale ? "Lettura scaduta" : "Ultima lettura"} · {date.format(stamp)}</span>
+    </section>
+    <section>
+      <h2>Carica da rete AC</h2>
+      <dl>
+        <div><dt>Programmazione</dt><dd>{enabled ? "Attiva" : "Disattivata"}</dd></div>
+        {report.schedules[0].slots.slice(0, 3).map(slot => <div key={slot.number}>
+          <dt>Fascia {slot.number}</dt><dd>{slot.start} – {slot.end}</dd></div>)}
+        {report.parameters.slice(0, 2).map(p => <div key={p.address}><dt>{p.label}</dt><dd>{p.percent ?? "—"} %</dd></div>)}
+      </dl>
+      <button onClick={change} disabled={busy || stale || used || !compatible}>
+        {used ? "Attendi la prossima lettura" : enabled ? "Disattiva programmazione" : "Attiva programmazione"}
+      </button>
+      <p role="status">{error || (busy ? "Invio…" : "ESYY-PC aggiorna la lettura ogni due minuti.")}</p>
+    </section>
+    <details><summary>Altre funzioni EMS · sola lettura</summary>
+      <dl>{[["Carica forzata", 5], ["Scarica forzata", 6], ["Blocco scarica", 16]].map(([label, bit]) =>
+        <div key={bit}><dt>{label}</dt><dd>{((h[206] * 65536 + h[207]) & (1 << bit)) ? "Attivo" : "Disattivo"}</dd></div>)}
+        {report.parameters.slice(2, 4).map(p => <div key={p.address}><dt>{p.label}</dt><dd>{p.percent ?? "—"} %</dd></div>)}
+      </dl>
+      <p>Interpretazione secondo il protocollo Afore v1.4. Scrittura da validare sul firmware installato.</p>
+    </details>
+    <details open><summary>Ultime richieste</summary>
+      {!requests.length && <p>Nessuna modifica dall’app.</p>}
+      {requests.map(row => <p key={row.created_at}>{date.format(new Date(row.created_at))} · AC {row.enabled ? "ON" : "OFF"} · {outcomes[row.status]}</p>)}
+    </details>
+    <a download="afore-ems.json" href={"data:application/json;charset=utf-8," + encodeURIComponent(JSON.stringify(snapshot))}>Scarica backup parziale</a>
+  </>;
+}
+
+function Backup() {
   const [backup, setBackup] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -21,7 +114,6 @@ export default function EmsPage() {
   }
   const report = backup ? inspectBackup(backup) : null;
   return <div className="page-grid" lang="it" data-energy-shell>
-    <EnergyNav current="ems" />
     <section className="section-header">
       <h1>ESYY Energy · Configurazione EMS</h1>
       <p>Afore AF6K-SLP · Analisi offline del backup · Sola lettura</p>

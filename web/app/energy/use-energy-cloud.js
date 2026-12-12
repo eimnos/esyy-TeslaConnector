@@ -10,6 +10,22 @@ const client = url && key ? createClient(url, key, {
 }) : null;
 const siteId = "esyy-home";
 
+export async function readEmsPanel() {
+  const [snapshot, requests] = await Promise.all([
+    client.from("afore_telemetry_samples").select("sample").eq("site_id", siteId)
+      .eq("source", "afore_ems_panel").order("sample_timestamp", { ascending: false }).limit(1).single(),
+    client.from("energy_ems_requests").select("created_at,enabled,status,snapshot")
+      .order("created_at", { ascending: false }).limit(5),
+  ]);
+  if (snapshot.error || requests.error) throw new Error("Lettura EMS non disponibile");
+  return { snapshot: snapshot.data.sample, requests: requests.data };
+}
+
+export async function submitEmsChange(snapshot, enabled) {
+  const { error } = await client.from("energy_ems_requests").insert({ snapshot, enabled });
+  if (error) throw new Error("Richiesta non confermata. Controlla lo storico e aggiorna la lettura.");
+}
+
 export async function readLedgerSeed() {
   if (!client) return null;
   const {data,error} = await client.from("afore_telemetry_samples").select("sample")

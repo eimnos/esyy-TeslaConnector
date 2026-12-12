@@ -20,7 +20,30 @@ export default function EmsPage() {
 
 const date = new Intl.DateTimeFormat("it-IT", { dateStyle: "short", timeStyle: "medium", timeZone: "Europe/Rome" });
 const outcomes = { pending: "In attesa", processing: "Verifica in corso", verified: "Verificata",
-  failed: "Esito da verificare", conflict: "Configurazione cambiata o incompatibile", expired: "Scaduta" };
+  failed: "Esito da verificare", conflict: "Controlla lettura, fasce e limiti", expired: "Scaduta" };
+
+const modes = ["Autoconsumo", "Priorità carica", "Priorità vendita"];
+const bits = [4,5,6,16];
+function encode(t) {
+  const [h,m] = t.split(":").map(Number);
+  return h*256+m;
+}
+function Edit({label, initial, time, disabled, save, min=0}) {
+  const [draft,setDraft] = useState(initial);
+  const fields = time ? ["Inizio","Fine"] : ["Valore %"];
+  return <form className={styles.edit} onSubmit={e=>{
+    e.preventDefault();
+    save(time ? draft.map(encode) : Math.round(Number(draft[0])*10), draft.join(" – "));
+  }}>
+    <strong>{label}</strong>
+    <div>{fields.map((name,i)=><label key={name}>{name}
+      <input required type={time?"time":"number"} {...(time?{}:{min,max:100,step:0.1})}
+        value={draft[i]} onChange={e=>setDraft(draft.map((v,j)=>i===j?e.target.value:v))}/>
+    </label>)}</div>
+    <button disabled={disabled || draft.join()===initial.join()}>Salva</button>
+    {time && <button type="button" disabled={disabled} onClick={()=>setDraft(["00:00","00:00"])}>Azzera</button>}
+  </form>;
+}
 
 function Panel() {
   const [panel, setPanel] = useState(null);
@@ -46,19 +69,18 @@ function Panel() {
   const { snapshot, requests } = panel;
   const h = snapshot.holding;
   const report = inspectBackup(snapshot);
-  const enabled = Boolean(h[207] & 16);
   const stamp = Date.parse(snapshot.timestamp);
   const stale = Math.abs(Date.now() - stamp) > 180000;
   const used = requests.some(row => Date.parse(row.snapshot) === stamp);
-  const compatible = h[206] === 0 && [11, 27].includes(h[207]) && h[2500] === 0;
-  async function change() {
-    const action = enabled ? "Disattivare" : "Attivare";
-    if (!window.confirm(action + " la carica programmata dalla rete? Prima fascia " + report.firstAcSlot +
-      ". L’attivazione può comportare acquisti di energia e cambiare la priorità di autoconsumo.")) return;
+  const flags = h[206]*65536+h[207];
+  const disabled = busy || stale || used || !modes[h[2500]] || (flags & ~65648)!==11 || h[2548] == null;
+  async function change(kind,index,value,description) {
+    if (disabled || !window.confirm(description+"\nConfermi la modifica sull’inverter? Può cambiare acquisti, vendite e uso della batteria.")) return;
     setBusy(true);
     setError("");
     try {
-      await submitEmsChange(snapshot.timestamp, !enabled);
+      await submitEmsChange(snapshot.timestamp, {kind,index,value,description});
+      setError("Richiesta inviata. Controlla l’esito nelle ultime richieste.");
       setRefresh(value => value + 1);
     } catch (reason) { setError(reason.message); }
     finally { setBusy(false); }
@@ -66,32 +88,44 @@ function Panel() {
   return <>
     <section className={styles.overview}>
       <small>Modalità inverter</small>
-      <h2>{h[2500] === 0 ? "Autoconsumo" : report.mode}</h2>
+      <h2>{modes[h[2500]] ?? "Modalità " + h[2500]}</h2>
       <span>{stale ? "Lettura scaduta" : "Ultima lettura"} · {date.format(stamp)}</span>
     </section>
     <section>
-      <h2>Carica da rete AC</h2>
-      <dl>
-        <div><dt>Programmazione</dt><dd>{enabled ? "Attiva" : "Disattivata"}</dd></div>
-        {report.schedules[0].slots.slice(0, 3).map(slot => <div key={slot.number}>
-          <dt>Fascia {slot.number}</dt><dd>{slot.start} – {slot.end}</dd></div>)}
-        {report.parameters.slice(0, 2).map(p => <div key={p.address}><dt>{p.label}</dt><dd>{p.percent ?? "—"} %</dd></div>)}
-      </dl>
-      <button onClick={change} disabled={busy || stale || used || !compatible}>
-        {used ? "Attendi la prossima lettura" : enabled ? "Disattiva programmazione" : "Attiva programmazione"}
-      </button>
-      <p role="status">{error || (busy ? "Invio…" : "ESYY-PC aggiorna la lettura ogni due minuti.")}</p>
+      <h2>Modalità principale</h2>
+      <select className={styles.mode} disabled={disabled} value={h[2500]} onChange={e=>{
+        const i=Number(e.target.value);
+        change("mode",0,i,modes[h[2500]]+" → "+modes[i]);
+      }}>
+        {!modes[h[2500]] && <option value={h[2500]}>Modalità speciale · sola lettura</option>}
+        {modes.map((m,i)=><option key={m} value={i}>{m}</option>)}
+      </select>
+      <p>Comandi da protocollo v1.4. Verifica l’esito dopo ogni invio. Le modalità tecniche richiedono una verifica specifica per SLP.</p>
+      <p role="status">{busy ? "Invio…" : used ? "Attendi la nuova lettura dopo il comando." : disabled ? "Configurazione incompleta, scaduta o incompatibile." : error}</p>
     </section>
-    <details><summary>Altre funzioni EMS · sola lettura</summary>
-      <dl>{[["Carica forzata", 5], ["Scarica forzata", 6], ["Blocco scarica", 16]].map(([label, bit]) =>
-        <div key={bit}><dt>{label}</dt><dd>{((h[206] * 65536 + h[207]) & (1 << bit)) ? "Attivo" : "Disattivo"}</dd></div>)}
-        {report.parameters.slice(2, 4).map(p => <div key={p.address}><dt>{p.label}</dt><dd>{p.percent ?? "—"} %</dd></div>)}
-      </dl>
-      <p>Interpretazione secondo il protocollo Afore v1.4. Scrittura da validare sul firmware installato.</p>
+    <h2>Programmazione</h2>
+    <p>Orari dell’inverter. Usa 00:00 – 00:00 per azzerare una fascia. Evita sovrapposizioni e intervalli a cavallo della mezzanotte.</p>
+    {report.schedules.map(({label,slots},g)=>{
+      const active=Boolean(flags & (1<<bits[g]));
+      return <details key={label} open={g===0}>
+        <summary>{label} · {active?"Attiva":"Disattiva"}</summary>
+        <button className={styles.toggle} disabled={disabled} onClick={()=>change("toggle",g,!active,
+          label+" → "+(active?"disattiva":"attiva")+" · "+slots.map(s=>s.start+"–"+s.end).join(", "))}>
+          {active?"Disattiva":"Attiva"} programmazione</button>
+        {slots.map(({number,start,end},i)=>start && end ? <Edit key={i+start+end} time label={"Fascia "+number}
+          disabled={disabled} initial={[start,end]} save={(v,t)=>change("slot",g*4+i,v,label+" · "+number+" · "+start+" – "+end+" → "+t)}/> :
+          <p key={i}>Fascia {number} non leggibile</p>)}
+      </details>;
+    })}
+    <details><summary>Potenza e limiti di carica</summary>
+      {report.parameters.map(({address,label,percent})=>percent==null ? <p key={address}>{label} · sola lettura</p> :
+        <Edit key={address+"-"+percent} initial={[String(percent)]} min={address===2506?15:0}
+          label={label} disabled={disabled} save={(v,t)=>change("limit",address,v,label+" · "+percent+"% → "+t+"%")}/>)}
+      <p>Per prudenza il minimo di scarica forzata resta almeno al 15%.</p>
     </details>
     <details open><summary>Ultime richieste</summary>
       {!requests.length && <p>Nessuna modifica dall’app.</p>}
-      {requests.map(row => <p key={row.created_at}>{date.format(new Date(row.created_at))} · AC {row.enabled ? "ON" : "OFF"} · {outcomes[row.status]}</p>)}
+      {requests.map(row => <p key={row.created_at}>{date.format(new Date(row.created_at))} · {row.setting?.description ?? (row.enabled ? "AC ON" : "AC OFF")} · {outcomes[row.status]}</p>)}
     </details>
     <a download="afore-ems.json" href={"data:application/json;charset=utf-8," + encodeURIComponent(JSON.stringify(snapshot))}>Scarica backup parziale</a>
   </>;

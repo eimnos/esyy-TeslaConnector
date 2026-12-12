@@ -1,4 +1,4 @@
-"""Publish EMS readings and process one confirmed AC schedule change at a time."""
+"""Publish EMS readings and process one confirmed EMS change at a time."""
 from datetime import datetime, timezone
 import json
 import os
@@ -34,7 +34,13 @@ def read_settings(client):
     settings = client.read_holding_registers(2500, 17)
     if len(flags) != 2 or len(settings) != 17:
         raise ValueError("Incomplete EMS reading")
-    return {**dict(enumerate(flags, 206)), **dict(enumerate(settings, 2500))}
+    holding = {**dict(enumerate(flags, 206)), **dict(enumerate(settings, 2500))}
+    for start, count in [(2517, 8), (2525, 8), (2533, 8), (2548, 1)]:
+        values = client.read_holding_registers(start, count)
+        if len(values) != count:
+            raise ValueError("Incomplete schedule")
+        holding.update(enumerate(values, start))
+    return holding
 
 
 def publish(session, config):
@@ -50,13 +56,73 @@ def publish(session, config):
     return snapshot
 
 
+BITS = (4, 5, 6, 16)
+MASK = sum(1 << bit for bit in BITS)
+
+
+def plan(h, change):
+    """Return one contiguous write. Never accept arbitrary register addresses."""
+    flags = h[206] << 16 | h[207]
+    if flags & ~MASK != 11 or h[2500] not in (0, 1, 2):
+        raise ValueError("Unknown configuration")
+    kind, index, value = (change[k] for k in ("kind", "index", "value"))
+    if type(index) is not int:
+        raise ValueError("Invalid index")
+    if kind == "mode" and index == 0 and type(value) is int and value in (0, 1, 2):
+        return 2500, [value]
+    if kind == "limit" and index in (2504, 2505, 2506, 2507, 2548) and type(value) is int:
+        if not 0 <= value <= 1000 or index == 2506 and value < 150:
+            raise ValueError("Invalid limit")
+        if index == 2548 and value < h[2506] or index == 2506 and value > h[2548]:
+            raise ValueError("Inconsistent SOC")
+        return index, [value]
+    if kind == "toggle" and 0 <= index < 4 and type(value) is bool:
+        mask = 1 << BITS[index]
+        flags = flags | mask if value else flags & ~mask
+        if not value:
+            return 206, [flags >> 16, flags & 65535]
+        address, data = 206, [flags >> 16, flags & 65535]
+        group = index
+    elif kind == "slot" and 0 <= index < 16 and type(value) is list and len(value) == 2:
+        address, data, group = 2509 + index * 2, value, index // 4
+    else:
+        raise ValueError("Unknown setting")
+    proposed = {**h, **dict(enumerate(data, address))}
+    intervals = []
+    for g, bit in enumerate(BITS):
+        if g != group and not flags & (1 << bit):
+            continue
+        count = 0
+        for offset in range(2509 + g*8, 2517 + g*8, 2):
+            start, end = proposed[offset], proposed[offset+1]
+            if any(type(t) is not int or not 0 <= t < 24*256 or t % 256 >= 60 for t in (start, end)):
+                raise ValueError("Invalid time")
+            if start == end == 0:
+                continue
+            if end <= start or any(start < b and end > a for a, b in intervals):
+                raise ValueError("Schedule conflict")
+            intervals.append((start, end))
+            count += 1
+        if not count and flags & (1 << bit):
+            raise ValueError("Empty active schedule")
+    return address, data
+
+
 def apply_change(client, snapshot, job):
     if not snapshot or datetime.fromisoformat(job["snapshot"]) != datetime.fromisoformat(snapshot["timestamp"]):
         return "conflict"
     current = read_settings(client)
-    if current != snapshot["holding"] or current[206] != 0 or current[207] not in (11, 27) or current[2500] != 0:
+    if current != snapshot["holding"] or not 0 <= (now()-datetime.fromisoformat(snapshot["timestamp"])).total_seconds() <= 180:
         return "conflict"
-    if type(job["enabled"]) is not bool or bool(current[207] & 16) == job["enabled"]:
+    try:
+        change = job.get("setting")
+        if change is None:
+            change = dict(kind="toggle", index=0, value=job["enabled"])
+        address, data = plan(current, change)
+    except (ValueError, KeyError, TypeError):
+        return "conflict"
+    expected = {**current, **dict(enumerate(data, address))}
+    if expected == current:
         return "conflict"
     versions = [client.read_input_registers(i, 1)[0] for i in (15, 20, 25, 30, 35)]
     if versions != [102, 101, 1205, 101, 163]:
@@ -68,8 +134,7 @@ def apply_change(client, snapshot, job):
         return "expired"
     if read_settings(client) != current:
         return "conflict"
-    expected = {**current, 207: current[207] ^ 16}
-    client.write_multiple_holding_registers(206, [current[206], expected[207]])
+    client.write_multiple_holding_registers(address, data)
     return "verified" if read_settings(client) == expected else "failed"
 
 

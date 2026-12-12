@@ -21,6 +21,13 @@ except ModuleNotFoundError:  # Allows `python src/afore_reader.py`
     from config import AppConfig  # type: ignore[no-redef]
 
 
+AFORE_PV_STRING_REGISTERS = (557, 560)
+
+
+def pv_registers(configured_register):
+    return AFORE_PV_STRING_REGISTERS if configured_register == 560 else (configured_register,)
+
+
 @dataclass(frozen=True, slots=True)
 class GridPowerNormalization:
     """Normalized import/export values from a raw grid power reading."""
@@ -110,7 +117,7 @@ def build_snapshot_from_registers(
     """Build a normalized snapshot from a register map and current config."""
 
     try:
-        pv_raw = float(register_values[config.afore_pv_power_register])
+        pv_raw = sum(float(register_values[register]) for register in pv_registers(config.afore_pv_power_register))
         grid_high = register_values[config.afore_grid_power_register_high]
         grid_low = register_values[config.afore_grid_power_register_low]
         load_high = register_values[config.afore_load_power_register_high]
@@ -187,14 +194,14 @@ class AforeReader:
         assert self._client is not None
 
         min_register = min(
-            self._config.afore_pv_power_register,
+            *pv_registers(self._config.afore_pv_power_register),
             self._config.afore_grid_power_register_high,
             self._config.afore_grid_power_register_low,
             self._config.afore_load_power_register_high,
             self._config.afore_load_power_register_low,
         )
         max_register = max(
-            self._config.afore_pv_power_register,
+            *pv_registers(self._config.afore_pv_power_register),
             self._config.afore_grid_power_register_high,
             self._config.afore_grid_power_register_low,
             self._config.afore_load_power_register_high,

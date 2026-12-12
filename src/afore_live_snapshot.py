@@ -35,6 +35,7 @@ def snapshot_payload(
         },
         "mapping": {
             "pv_register": pv_register,
+            "pv_registers": [557, 560] if pv_register == 560 else [pv_register],
             "pv_status": "candidate",
             "grid_sign_mode": sample.grid_sign_mode,
         },

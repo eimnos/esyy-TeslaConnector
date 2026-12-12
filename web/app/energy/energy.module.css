@@ -237,3 +237,7 @@ button.pin:focus-visible { outline: 2px solid white; outline-offset: 3px; }
 .chartCursor input { width:100%; grid-column:1 / -1; accent-color:#81e8ba; }
 .chartValues { list-style:none; padding:0; }
 .chartValues li { display:flex; justify-content:space-between; gap:12px; padding:6px; border-bottom:1px solid #456358; }
+
+.chargeMode { position:absolute; top:90%; left:77%; transform:translateY(-50%); width:22%; padding:10px 1px; border:1px solid #90ceb7; border-radius:14px; background:#12382f; color:#cefce8; font:600 clamp(.61rem,2.4vw,.78rem)/1.2 system-ui; cursor:pointer; z-index:4; pointer-events:auto; }
+.chargeMode[aria-pressed=true] { color:#103e2f; background:#baf3be; }
+.chargeMode:disabled { opacity:.65; }

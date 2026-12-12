@@ -7,7 +7,7 @@ import time
 
 import requests
 
-from src.afore_windows_secret import read_key
+from src.afore_windows_secret import read_key, credential_path
 from src.read_afore import create_client, close_client, load_config
 from src.tesla_home import SUPABASE_ORIGIN
 
@@ -43,6 +43,28 @@ def read_settings(client):
     return holding
 
 
+def solar_file():
+    return credential_path().with_name("solar-mode.enabled")
+
+
+def set_solar(snapshot, job):
+    change = job["setting"]
+    value = change.get("value")
+    if (type(value) is not bool or not snapshot
+            or datetime.fromisoformat(job["snapshot"]) != datetime.fromisoformat(snapshot["timestamp"])
+            or not 0 <= (now()-datetime.fromisoformat(job["created_at"])).total_seconds() <= 60
+            or not 0 <= (now()-datetime.fromisoformat(snapshot["timestamp"])).total_seconds() <= 180
+            or solar_file().exists() == value):
+        return "conflict"
+    if value:
+        if not solar_file().with_name("tesla-grid-control.enabled").is_file():
+            return "conflict"
+        solar_file().touch(exist_ok=False)
+    else:
+        solar_file().unlink()
+    return "verified" if solar_file().exists() == value else "failed"
+
+
 def publish(session, config):
     client = create_client(config)
     try:
@@ -50,7 +72,7 @@ def publish(session, config):
     finally:
         close_client(client)
     stamp = now().isoformat()
-    snapshot = {"timestamp": stamp, "holding": holding}
+    snapshot = {"timestamp": stamp, "holding": holding, "solar": solar_file().is_file()}
     request(session, "POST", SAMPLES, body={"source": SOURCE, "site_id": "esyy-home",
             "sample_timestamp": stamp, "sample": snapshot})
     return snapshot
@@ -161,11 +183,15 @@ def run():
                 status = "failed"
                 refresh = 0
                 try:
-                    client = create_client(config)
-                    try:
-                        status = apply_change(client, snapshot, job)
-                    finally:
-                        close_client(client)
+                    if (job.get("setting") or {}).get("kind") == "tesla":
+                        status = set_solar(snapshot, job)
+                    else:
+                        client = create_client(config)
+                        try:
+                            status = apply_change(client, snapshot, job)
+                        finally:
+                            close_client(client)
+                    snapshot = None
                 finally:
                     request(session, "PATCH", QUEUE, where, {"status": status})
         except Exception as error:

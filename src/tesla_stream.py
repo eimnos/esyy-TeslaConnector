@@ -19,7 +19,7 @@ SOC_FRESH_SECONDS = 330
 FIELDS = {
     "Location", "ChargingCableType", "DetailedChargeState", "ChargePortLatch",
     "BatteryLevel", "ACChargingPower",
-    "ChargeAmps", "ChargerVoltage", "ChargerPhases",
+    "ChargeAmps", "ChargerVoltage", "ChargerPhases", "ChargeCurrentRequest",
 }
 PLUGGED = {"CableTypeIEC", "CableTypeSAE", "CableTypeGB_AC", "CableTypeGB_DC"}
 IDLE = {"DetailedChargeStateStopped", "DetailedChargeStateComplete", "DetailedChargeStateNoPower"}
@@ -120,6 +120,19 @@ class VehicleState:
                 sample["grid_control"] = {
                     **controller_values, "observed_at": observed.isoformat(), "charging": True,
                 }
+                requested = number(next(iter(current("ChargeCurrentRequest", 90).values()), None), 1, 100)
+                if requested is not None and requested.is_integer():
+                    sample["grid_control"]["requested_amps"] = int(requested)
+                    sample["grid_control"]["requested_at"] = self.fields["ChargeCurrentRequest"][0].isoformat()
+            if charging == "DetailedChargeStateStopped":
+                requested = number(next(iter(current("ChargeCurrentRequest", 90).values()), None), 5, 15)
+                if requested is not None and int(requested) == requested:
+                    sample["grid_control"] = {
+                        "stopped": True, "charging": False,
+                        "observed_at": self.fields["DetailedChargeState"][0].isoformat(),
+                        "requested_amps": int(requested),
+                        "requested_at": self.fields["ChargeCurrentRequest"][0].isoformat()
+                    }
         if sample == self.last_sample:
             return None
         self.last_sample = sample

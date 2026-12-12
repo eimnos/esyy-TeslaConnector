@@ -1,3 +1,5 @@
+import { useState, useEffect } from "react";
+import { readEmsPanel, submitEmsChange } from "./use-energy-cloud";
 import Image from "next/image";
 import styles from "./energy.module.css";
 
@@ -39,6 +41,40 @@ function Flow({ area, active = false, reverse = false, connected = false }) {
       {endpoint && <circle className={styles.chargePoint} cx={endpoint[0]} cy={endpoint[1]} r="7" />}
     </g>
   );
+}
+
+function ChargeMode() {
+  const [panel,setPanel]=useState(null);
+  const [busy,setBusy]=useState(false);
+  useEffect(()=>{
+    let active=true;
+    async function refresh(){
+      try {const data=await readEmsPanel(); if(active)setPanel(data);}
+      catch {if(active)setPanel(null);}
+    }
+    refresh();
+    const timer=setInterval(refresh,15000);
+    return ()=>{active=false;clearInterval(timer);};
+  },[]);
+  const snapshot=panel?.snapshot;
+  if(typeof snapshot?.solar!=="boolean") return null;
+  const waiting=panel.requests.some(r=>Date.parse(r.snapshot)===Date.parse(snapshot.timestamp));
+  async function toggle(){
+    const value=!snapshot.solar;
+    const description=value?"Tesla · Autoconsumo":"Tesla · Ricarica";
+    if(!window.confirm(description+"\n"+(value?
+      "Consenti regolazione, stop e ripartenza automatici a casa in base al surplus FV? Rimane attivo anche nelle prossime sessioni. Con dati mancanti la regolazione si sospende.":
+      "Tornare al limite di rete abituale? Se l’auto è in pausa dovrai riavviarla dalla Tesla.")))return;
+    setBusy(true);
+    try {
+      await submitEmsChange(snapshot.timestamp,{kind:"tesla",value,description});
+      setPanel({...panel,requests:[{snapshot:snapshot.timestamp}]});
+    } catch {window.alert("Invio non confermato. Controlla lo storico EMS.");}
+    finally {setBusy(false);}
+  }
+  return <button type="button" className={styles.chargeMode} aria-pressed={snapshot.solar}
+    disabled={waiting||busy||Math.abs(Date.now()-Date.parse(snapshot.timestamp))>180000}
+    onClick={toggle}>{waiting||busy?"Attendi…":snapshot.solar?"☀ Autoconsumo":"ϟ Ricarica"}</button>;
 }
 
 function Pin({ area, label, value, active = false, caption, soc, approximate = false, onSelect }) {
@@ -143,6 +179,7 @@ export default function PlantFlow({ measurements, current, timestamp, weather, t
             <Pin area="inverter" label="Inverter" active={solarActive || homeActive || gridActive || batteryActive} />
             <Pin onSelect={onSelect} area="battery" label="Batteria" value={batteryPowerKnown ? Math.abs(battery) : null}
               soc={batterySoc} caption={batteryCaption} active={batteryActive} />
+            <ChargeMode />
             <Pin onSelect={onSelect} area="tesla" label="Tesla" value={showTesla ? teslaPower ?? null : undefined}
               soc={showTesla && Number.isFinite(teslaSoc) ? Math.round(teslaSoc) : undefined} active={teslaActive} approximate={teslaEstimate}
               caption={showTesla && <>

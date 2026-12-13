@@ -335,3 +335,34 @@ export async function readHomeCharges(signal,day,range) {
   }
   return result;
 }
+
+// Only used if the annual and monthly aggregations are unavailable.
+export async function readMeterMonth(signal, key) {
+  const [year, month] = key.split("-").map(Number);
+  let cursor = new Date(Date.UTC(year,month-1,1,-3)).toISOString();
+  const end = new Date(Date.UTC(year,month,1)).toISOString();
+  const totals = {};
+  const fields = {jaecoo:"jaecoo_power_w", heatPump:"heat_pump_power_w", airConditioner:"air_conditioner_power_w"};
+  const projection = Object.entries(fields).map(([id,f])=>id+":sample->measurements->"+f).join(",");
+  let prev;
+  while (!signal.aborted) {
+    const {data,error} = await client.from("afore_telemetry_samples")
+      .select("sample_timestamp,"+projection).eq("site_id",siteId).eq("source","afore_solarman_v5")
+      .gt("sample_timestamp",cursor).lt("sample_timestamp",end)
+      .order("sample_timestamp").limit(900).abortSignal(signal);
+    if(error) throw error;
+    for(const row of data){
+      const t=Date.parse(row.sample_timestamp);
+      if(energyDate(new Date(t)).slice(0,7)!==key) continue;
+      const dt=t-prev?.t;
+      if(dt>0 && dt<=25000) for(const id of Object.keys(fields)){
+        if(Number.isFinite(row[id]) && Number.isFinite(prev[id]))
+          totals[id]=(totals[id]??0)+(row[id]+prev[id])*dt/7200000;
+      }
+      prev={...row,t};
+    }
+    if(data.length<900)break;
+    cursor=data.at(-1).sample_timestamp;
+  }
+  return {bucket:key+"-01",measurements:totals};
+}

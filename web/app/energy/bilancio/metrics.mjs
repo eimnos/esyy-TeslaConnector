@@ -130,3 +130,22 @@ export function recovery(rows, latestMonth, field, capital) {
   }
   return { capital, recovered, reached: reached?.month, projected, pace };
 }
+
+export function homeTariff(month, lookup) {
+  const current = lookup(month);
+  if (current?.billActual) {
+    return { rate: current.actualUnit, source: current.gseActual ? "Bolletta e GSE" : "Bolletta · GSE stimato" };
+  }
+  const [year, index] = month.split("-").map(Number);
+  const recent = [1,2,3].map(offset => {
+    const key = new Date(Date.UTC(year,index-1-offset,1)).toISOString().slice(0,7);
+    return lookup(key)?.actualUnit;
+  }).filter(present);
+  if (recent.length) return {
+    rate: sum(recent)/recent.length,
+    source: recent.length===3 ? "Media mobile 3 mesi" : "Media parziale · "+recent.length+"/3 mesi"
+  };
+  return present(current?.actualUnit)
+    ? {rate:current.actualUnit,source:"Stima del mese · storico assente"}
+    : {rate:null,source:"Dati insufficienti"};
+}

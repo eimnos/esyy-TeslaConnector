@@ -14,6 +14,7 @@ from src.afore_reader import AforeBattery, AforeReader, AforeSnapshot
 from src.config import load_config
 from src.energy_diagnostics import grid_quality, record
 from src.shelly_jaecoo import read_jaecoo
+from src.shelly_climate import read_climate
 from src.afore_windows_secret import credential_path
 from src.tesla_grid_preview import observe_grid
 
@@ -98,6 +99,7 @@ def collect_once(
     payload = snapshot_payload(sample, pv_register, battery)
     if queue is not None:
         payload["measurements"].update(read_jaecoo(output.with_name("jaecoo_shelly.json")))
+        payload["measurements"].update(read_climate(output.with_name("climate_shelly.json")))
         payload["measurements"].update(quality)
         record(output, payload, queue, enqueue_snapshot)
         enqueue_snapshot(queue, payload)

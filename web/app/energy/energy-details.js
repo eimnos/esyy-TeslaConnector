@@ -12,7 +12,9 @@ export const series = {
   batteryCharge: ["Batteria · carica", "battery_power_w", -1],
   tesla: ["Tesla"],
   jaecoo: ["Jaecoo 7", "jaecoo_power_w"],
-  climate: ["Climatizzazione", "climate_power_w"]
+  climate: ["Clima · totale", "climate_power_w"],
+  heatPump: ["Pompa di calore", "heat_pump_power_w"],
+  airConditioner: ["Climatizzatore", "air_conditioner_power_w"]
 };
 const format = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 2 });
 const time = new Intl.DateTimeFormat("it-IT", { timeZone: "Europe/Rome", timeStyle: "short" });
@@ -65,7 +67,7 @@ const detailAreas = {
   battery: { title: "Batteria", symbol: "▣", color: "#e0c3fa", keys: ["battery", "batteryCharge"] },
   tesla: { title: "Tesla", symbol: "↯", color: "#7de6bd", keys: [] },
   jaecoo: { title: "Jaecoo 7", symbol: "↯", color: "#9ce2c0", keys: ["jaecoo"] },
-  climate: { title: "Climatizzazione", symbol: "✧", color: "#76caff", keys: ["climate"] }
+  climate: { title: "Climatizzazione", symbol: "✧", color: "#76caff", keys: ["climate", "heatPump", "airConditioner"] }
 };
 
 function Metric({ label, value, unit, hint }) {

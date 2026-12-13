@@ -193,7 +193,7 @@ export default function PlantFlow({ measurements, current, timestamp, weather, t
               <path d="M34 14h10m-10 5h10m-10 5h10" stroke="#314952" strokeWidth="2" />
             </svg>
             <Pin onSelect={onSelect} area="climate" label="Clima" value={climateKnown ? climatePower : null}
-              caption={climateKnown ? undefined : "In attesa Shelly"} active={climateActive} />
+              caption={climateKnown ? undefined : "Misura non disponibile"} active={climateActive} />
             <Pin area="jaecoo" label="Jaecoo 7" onSelect={onSelect} value={jaecooKnown ? jaecooPower : null}
               caption={jaecooActive ? "In ricarica" : jaecooKnown ? "Presa a riposo" : "Misura non disponibile"} active={jaecooActive} />
           </div>

@@ -11,7 +11,16 @@ const metrics={
   load_power_w:["Casa","kW","#236a75"],pv_power_w:["Fotovoltaico","kW","#a77710"],
   battery_power_w:["Batteria","kW","#715eac"], grid_export_w:["Immissione","kW","#428044"]
 };
-const labels={gap:"Interruzione campioni",meter:"Tensione Shelly assente",inverter:"Misura rete Afore assente",
+for(const [prefix,title,color] of [["heat_pump","Pompa di calore","#ac5a20"],["air_conditioner","Climatizzatore","#2467ae"]]){
+  for(const [suffix,caption,unit] of [["power_w","Potenza","kW"],["a","Corrente","A"],["v","Tensione","V"],["va","Potenza apparente","VA"],["pf","Fattore di potenza",""],["hz","Frequenza","Hz"],["total_wh","Energia cumulata","Wh"],["returned_wh","Energia restituita","Wh"]]){
+    metrics[prefix+"_"+suffix]=[title+" · "+caption,unit,color];
+  }
+}
+metrics.climate_power_w=["Clima · totale","kW","#217469"];
+metrics.climate_temperature_c=["Pro EM · temperatura","°C","#a9492c"];
+metrics.climate_rssi=["Pro EM · segnale Wi-Fi","dBm","#206078"];
+metrics.climate_uptime=["Pro EM · tempo di attività","s","#206078"];
+const labels={climateMeter:"Misure clima assenti",gap:"Interruzione campioni",meter:"Tensione Shelly assente",inverter:"Misura rete Afore assente",
   battery:"SOC assente",voltage:"Tensione fuori fascia",frequency:"Frequenza fuori fascia",import:"Prelievo oltre 6 kW"};
 const fmt=new Intl.DateTimeFormat("it-IT",{timeZone:"Europe/Rome",hour:"2-digit",minute:"2-digit",second:"2-digit"});
 const day=new Intl.DateTimeFormat("it-IT",{timeZone:"Europe/Rome",dateStyle:"short"});

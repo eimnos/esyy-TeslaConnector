@@ -7,7 +7,7 @@ import EnergyNav from "../energy-nav";
 import styles from "./bilancio.module.css";
 import { calculateMonth, dieselReference, extendSheetMonth, monthlyComparisons, present, recovery, sheetCutoff, solarmanCutoff, sum, teslaSessionCost, totals } from "./metrics.mjs";
 
-const sections = ["Riepilogo", "Fotovoltaico", "Bollette", "GSE", "Tesla", "Jaecoo", "Parametri"];
+const sections = ["Riepilogo", "Fotovoltaico", "Bollette", "GSE", "Tesla", "Jaecoo", "Clima", "Parametri"];
 const euro = new Intl.NumberFormat("it-IT", {style:"currency", currency:"EUR"});
 const number = new Intl.NumberFormat("it-IT", {maximumFractionDigits:2});
 const monthKey = (y,m) => `${y}-${String(m).padStart(2,"0")}`;
@@ -187,14 +187,15 @@ function Ledger({storageKey,cloudEnabled}) {
   const historicalFuel = monthData.historicalDiesel ?? monthData.source?.[24];
   const comparisonFuel = effective.diesel ?? (historicalFuel > 0 ? historicalFuel : (month === latestMonth ? fuel?.price : null) ?? dieselReference.price);
   const dieselUnit = effective.dieselConsumption > 0 ? comparisonFuel * effective.dieselConsumption / 100 : null;
-  const jaecooRows = (jaecoo?.key === jaecooYears ? jaecoo.rows ?? [] : []).flatMap(row => {
+  const loadRows = field => (jaecoo?.key === jaecooYears ? jaecoo.rows ?? [] : []).flatMap(row => {
     const key = row.bucket.slice(0,7);
     if (scope === "month" && key !== month) return [];
     if (scope === "year" && !key.startsWith(selectedYear)) return [];
-    const energy = row.measurements?.jaecoo;
+    const energy = row.measurements?.[field];
     const rate = solarRates.get(key);
-    return present(energy) ? [{ energy, cost:present(rate) ? energy*rate : null }] : [];
+    return present(energy) ? [{ key, rate, energy, cost:present(rate) ? energy*rate : null }] : [];
   });
+  const jaecooRows = loadRows("jaecoo");
   const liveFuelUsed = fuel && selectedMonths.some(row=>row.month===latestMonth && row.dieselReferenceUsed);
   const referenceUsed = selectedMonths.some(row=>row.dieselReferenceUsed && (row.month!==latestMonth || !fuel));
   const costPer100 = (distance, cost) => {
@@ -408,6 +409,24 @@ function Ledger({storageKey,cloudEnabled}) {
           </article>
       </>}
       {tab===6 && <>
+        <div className={styles.period} aria-label="Periodo del bilancio">{[["month","Mese"],["year","Anno"],["all","Tutto lo storico"]].map(([value,label]) => <button key={value} aria-pressed={scope===value} onClick={()=>setScope(value)}>{label}</button>)}</div>
+          {[["heatPump","Pompa di calore"],["airConditioner","Climatizzatore"]].map(([field,label])=>{
+            const rows=loadRows(field);
+            const complete=rows.length>0&&rows.every(row=>present(row.cost));
+            const cost=complete?sum(rows.map(row=>row.cost)):null;
+            return <article className={styles.comparison} key={field}>
+              <h2>{label}</h2>
+              <strong className={styles.kpiValue}>{cost>0&&cost<0.005?"< 0,01 €":money(cost)}</strong>
+              {rows.length ? <>
+                <p>{sum(rows.map(row=>row.energy)).toLocaleString("it-IT",{maximumFractionDigits:4})} kWh · dai campioni Shelly</p>
+                {!complete&&<small>Tariffa con FV mancante per {rows.filter(row=>!present(row.cost)).map(row=>monthLabel(row.key)).join(", ")}</small>}
+                {rows.map(row=><p key={row.key}>{monthLabel(row.key)} · {row.energy.toLocaleString("it-IT",{maximumFractionDigits:4})} kWh × {present(row.rate)?row.rate.toLocaleString("it-IT",{maximumFractionDigits:4})+" €/kWh":"—"} · {row.cost>0&&row.cost<0.005?"< 0,01 €":money(row.cost)}</p>)}
+              </>:<p>{jaecoo?.key!==jaecooYears?"Caricamento…":jaecoo.error?"Lettura non disponibile":"Nessuna misura nel periodo"}</p>}
+            </article>;
+          })}
+          <p>Stima al costo con FV di ciascun mese. Questi costi sono già inclusi nella spesa di casa. Misure dal 13 dicembre 2026, ore 14:03.</p>
+      </>}
+      {tab===7 && <>
         <form className={styles.card} key={month} onSubmit={e=>{e.preventDefault(); const f=e.currentTarget;save({...data,params:{...data.params,cost:readNumber(f,"cost"),deduction:readNumber(f,"deduction")??50,carPremium:readNumber(f,"carPremium"),dieselConsumption:readNumber(f,"dieselConsumption")},rates:{...data.rates,[month]:{buy:readNumber(f,"buy"),sell:readNumber(f,"sell"),diesel:readNumber(f,"diesel")}}});}}>
           <h2>Impianto e tariffe</h2><p>Le tariffe entrano in vigore dal mese selezionato.</p><div className={styles.inputs}>
           {[[ "cost","Costo impianto (€)"],["deduction","Detrazione (%)"],["buy","Acquisto (€/kWh)"],["sell","Immissione stimata (€/kWh)"],["diesel","Gasolio (€/l)"],["dieselConsumption","Consumo auto diesel (l/100 km)"],["carPremium","Sovrapprezzo Tesla rispetto al diesel (€)"]].map(([key,label])=><label key={key}>{label}<input name={key} type="number" min="0" max={key==="deduction"?100:undefined} step="any" defaultValue={effective[key]??""}/></label>)}</div><button>Salva parametri</button>

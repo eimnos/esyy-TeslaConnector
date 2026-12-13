@@ -8,7 +8,6 @@ import EnergyNav from "./energy-nav";
 import styles from "./energy.module.css";
 
 const colors = { solar: "#ffcb68", home: "#81e8ba", netHome: "#ff906b", grid: "#87caff", export: "#eea3d8", battery: "#c5a5ff", batteryCharge: "#ffc4a0", climate: "#d0e97a", heatPump: "#ffb154", airConditioner: "#44ddff", soc: "#f4a8f3", jaecoo: "#b7f5ea" };
-const dailyOnly = new Set(["heatPump", "airConditioner"]);
 const windows = { day: [0, 1440], morning: [0, 720], afternoon: [720, 1440] };
 const hour = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Rome", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 const kw = new Intl.NumberFormat("it-IT", { maximumFractionDigits: 2 });
@@ -76,7 +75,7 @@ export default function EnergyCharts() {
   const labelAt = value => daily ? clock(value) : range === "month"
     ? String(Math.min(Math.floor(domain[1]), Math.max(1, Math.round(value))))
     : monthLabel.format(new Date(Date.UTC(year, Math.min(12, Math.max(1, Math.round(value))) - 1, 1)));
-  const lines = useMemo(() => selected.filter(key => daily || !dailyOnly.has(key)).map(key => {
+  const lines = useMemo(() => selected.map(key => {
     if (key === "soc") {
       const points = (active?.rows ?? []).flatMap(row => {
         const value = daily ? row.measurements?.battery_soc_pct : row.measurements?.soc;
@@ -271,12 +270,11 @@ export default function EnergyCharts() {
           return <li key={key}><span>{label}</span><strong>{point && Math.abs(point.minute - cursor) <= 0.5 ? `${kw.format(point.value)} ${key === "soc" ? "%" : unit}` : "—"}</strong></li>;
         })}</ul>}
       </>}
-    {!daily && selected.some(k=>dailyOnly.has(k)) && <small>Per mese e anno seleziona Clima · totale. Le due utenze sono separate nella vista giornaliera.</small>}
     {showNet&&<small>{extra?.error?"Solo casa non disponibile. Errore lettura Tesla.":!extra?"Caricamento consumi separati…":
       "Solo casa · stima al netto dei carichi misurati. I carichi senza misura restano nel totale."+
       (daily?"":" Tesla conteggiata nel periodo di inizio delle sessioni domestiche registrate.")}</small>}
     <div className={styles.chartSeries} aria-label="Serie da confrontare">
-      {Object.entries(colors).filter(([key]) => daily || !dailyOnly.has(key)).map(([key, color]) => <button key={key} type="button" style={{ "--series": color }}
+      {Object.entries(colors).map(([key, color]) => <button key={key} type="button" style={{ "--series": color }}
         aria-pressed={selected.includes(key)} onClick={() => toggleSeries(key)}>{key === "soc" ? "Batteria %" : series[key][0]}</button>)}
     </div>
     <EnergyNav current="charts" />

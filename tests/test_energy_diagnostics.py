@@ -3,7 +3,7 @@ from src.energy_diagnostics import detect
 
 
 def sample(second, **changes):
-    values = dict(afore_v=225, shelly_v=226, grid_hz=50, battery_soc_pct=24, grid_import_w=1200)
+    values = dict(climate_power_w=0, afore_v=225, shelly_v=226, grid_hz=50, battery_soc_pct=24, grid_import_w=1200)
     return dict(sample_timestamp=f"2026-12-12T16:24:{second:02d}+00:00", measurements={**values,**changes})
 
 

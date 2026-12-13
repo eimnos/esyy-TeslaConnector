@@ -21,3 +21,6 @@ tools/tesla-command-proxy/config/
 data/tesla_token_store.json
 data/*token*
 *.token
+
+data/climate_diagnostics/
+data/climate_shelly.json

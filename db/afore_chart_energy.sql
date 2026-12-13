@@ -27,6 +27,7 @@ as $$
       ('solar', 'pv_power_w', 1), ('home', 'load_power_w', 1),
       ('grid', 'grid_import_w', 1), ('export', 'grid_export_w', 1),
       ('battery', 'battery_power_w', 1), ('batteryCharge', 'battery_power_w', -1),
+      ('heatPump', 'heat_pump_power_w', 1), ('airConditioner', 'air_conditioner_power_w', 1),
       ('climate', 'climate_power_w', 1), ('jaecoo', 'jaecoo_power_w', 1)
     ) as metric(name, field, sign)
     where seconds > 0 and seconds <= 25

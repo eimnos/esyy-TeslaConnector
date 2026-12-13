@@ -36,6 +36,7 @@ def detect(previous, current):
         "voltage": any(m.get(k) is not None and not 207 <= m[k] <= 253 for k in ("afore_v","shelly_v")),
         "frequency": m.get("grid_hz") is not None and not 49.5 <= m["grid_hz"] <= 50.5,
         "import": m.get("grid_import_w",0)>6000,
+        "climateMeter": m.get("climate_power_w") is None,
         "meter": m.get("shelly_v") is None,
         "inverter": m.get("afore_v") is None or m.get("grid_hz") is None,
         "battery": m.get("battery_soc_pct") is None,

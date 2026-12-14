@@ -20,7 +20,16 @@ metrics.climate_power_w=["Clima · totale","kW","#217469"];
 metrics.climate_temperature_c=["Pro EM · temperatura","°C","#a9492c"];
 metrics.climate_rssi=["Pro EM · segnale Wi-Fi","dBm","#206078"];
 metrics.climate_uptime=["Pro EM · tempo di attività","s","#206078"];
-const labels={climateMeter:"Misure clima assenti",gap:"Interruzione campioni",meter:"Tensione Shelly assente",inverter:"Misura rete Afore assente",
+const rhossFields={
+  rhoss_ms:["Latenza","ms"],rhoss_tank_c:["Bollitore*","°C"],rhoss_flow_c:["Mandata*","°C"],
+  rhoss_return_c:["Ritorno*","°C"],rhoss_hp_out_c:["Uscita PDC*","°C"],
+  rhoss_WatBoxTemSet:["Setpoint ACS","°C"],rhoss_HeWatOutTemSet:["Set riscaldamento","°C"],
+  rhoss_CoWatOutTemSet:["Set raffrescamento","°C"],rhoss_WatBoxElcHeRunSta:["Resistenza ACS*",""],
+  rhoss_ElcHe1RunSta:["Integrazione 1*",""],rhoss_ElcHe2RunSta:["Integrazione 2*",""],
+  rhoss_AllErr:["AllErr",""],rhoss_Mod:["Modalità",""],rhoss_Pow:["Abilitazione",""]
+};
+for(const [k,[label,unit]] of Object.entries(rhossFields))metrics[k]=["Rhoss · "+label,unit,"#137669"];
+const labels={rhossMismatch:"Rhoss · resistenza ACS segnalata attiva con potenza bassa",rhossError:"Rhoss · codice AllErr da verificare",climateMeter:"Misure clima assenti",gap:"Interruzione campioni",meter:"Tensione Shelly assente",inverter:"Misura rete Afore assente",
   battery:"SOC assente",voltage:"Tensione fuori fascia",frequency:"Frequenza fuori fascia",import:"Prelievo oltre 6 kW"};
 const fmt=new Intl.DateTimeFormat("it-IT",{timeZone:"Europe/Rome",hour:"2-digit",minute:"2-digit",second:"2-digit"});
 const day=new Intl.DateTimeFormat("it-IT",{timeZone:"Europe/Rome",dateStyle:"short"});
@@ -75,6 +84,32 @@ function Event({event:e}){
   </details>;
 }
 
+function Rhoss({rows,stale,choose}){
+  const checks=rows.filter(r=>Number.isFinite(r.m?.rhoss_ok));
+  const ok=checks.filter(r=>r.m.rhoss_status===1);
+  const last=rows.at(-1), m=last.m||{}, good=ok.at(-1);
+  const live=!stale&&m.rhoss_status===1;
+  const watts=stale?null:m.heat_pump_power_w;
+  const paired=ok.filter(r=>Number.isFinite(r.m.heat_pump_power_w));
+  const modes={1:"Riscaldamento",2:"ACS",3:"Raffrescamento + ACS",4:"Riscaldamento + ACS",5:"Raffrescamento"};
+  return <section>
+    <div className={s.line}><h2>Rhoss · IUT 10</h2><b>{live?"In linea":stale?"Dati scaduti":m.rhoss_ok===0?"Nessuna risposta":"In attesa"}</b></div>
+    <div className={s.line}><span>Assorbimento Shelly</span><strong>{value("heat_pump_power_w",watts)}</strong></div>
+    <p>{checks.length?("Stati ricevuti "+ok.length+"/"+checks.length+" · "+(100*ok.length/checks.length).toLocaleString("it-IT",{maximumFractionDigits:1})+"% · "+paired.length+" con Shelly"):"Nessun tentativo nel periodo"}</p>
+    {good&&<small>Ultima risposta nel periodo · {fmt.format(time(good)-1000*good.m.rhoss_age_s)} · {good.m.rhoss_ms} ms</small>}
+    {live&&<div className={s.stat}><b>{m.rhoss_Pow===0?"Spenta":modes[m.rhoss_Mod]||"Modalità da verificare"}</b>
+      <p>Set ACS {value("rhoss_WatBoxTemSet",m.rhoss_WatBoxTemSet)} · AllErr {m.rhoss_AllErr??"—"}</p>
+      {m.rhoss_tank_c!=null&&<p>Bollitore* {value("rhoss_tank_c",m.rhoss_tank_c)}</p>}</div>}
+    <details className={s.event}><summary>Parametri e confronto con Shelly</summary>
+      {Object.entries(rhossFields).map(([k,[label]])=><div key={k} className={s.line}><span>{label}</span><b>{live?value(k,m[k]):"—"}</b></div>)}
+      <p>* Interpretazione da verificare sul display. Il set di riscaldamento può differire dalla curva attiva. Le letture Rhoss precedono quelle Shelly di circa 10 s.</p>
+      <p>{live&&m.rhoss_WatBoxElcHeRunSta!=null?"Controllo indicativo della resistenza ACS · sotto 1,8 kW per 2 min":"Stato resistenza ACS non disponibile. Ciclo non verificabile."}</p>
+      <button onClick={()=>choose("rhoss_ms")}>Grafico latenza</button>{" "}
+      <button onClick={()=>choose("heat_pump_power_w")}>Grafico assorbimento</button>
+    </details>
+  </section>;
+}
+
 function Monitor(){
   const [data,setData]=useState(null),[error,setError]=useState(false);
   const [metric,setMetric]=useState("afore_v"),[filter,setFilter]=useState(""),[count,setCount]=useState(90);
@@ -108,6 +143,7 @@ function Monitor(){
       <strong>{error?"Aggiornamento non riuscito":!data?"Connessione…":stale?"Dati non aggiornati":last.alerts?.length?last.alerts.map(name).join(" · "):"Acquisizione attiva"}</strong>
       {last&&<p>{day.format(time(last))} · {fmt.format(time(last))} · ogni 10 s</p>}
     </header>
+    {last&&<Rhoss rows={data.rows} stale={stale} choose={setMetric}/>}
     {last&&<section>
       <div className={s.line}><h2>Misure</h2>
         <select aria-label="Campioni" value={count} onChange={e=>setCount(+e.target.value)}>

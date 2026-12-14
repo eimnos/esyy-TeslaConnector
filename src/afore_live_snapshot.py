@@ -101,6 +101,12 @@ def collect_once(
         payload["measurements"].update(read_jaecoo(output.with_name("jaecoo_shelly.json")))
         payload["measurements"].update(read_climate(output.with_name("climate_shelly.json")))
         payload["measurements"].update(quality)
+        try:
+            from src.rhoss import append_sample
+            append_sample(output, payload)
+        except Exception:
+            import logging
+            logging.exception("Rhoss: campione omesso")
         record(output, payload, queue, enqueue_snapshot)
         enqueue_snapshot(queue, payload)
     save_snapshot(output, payload)

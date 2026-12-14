@@ -8,11 +8,14 @@ def grid_quality(reader):
     try:
         registers = reader._client.read_input_registers(507, 7)
         volts, hz = registers[0]/10, registers[6]/100
-        return {"afore_v": volts if 0 <= volts <= 400 else None,
+        grid = {"afore_v": volts if 0 <= volts <= 400 else None,
                 "grid_hz": hz if 0 <= hz <= 100 else None}
     except Exception:
         logging.warning("Lettura tensione Afore non disponibile")
-        return {}
+        grid = {}
+    from src.afore_diagnostics import archive
+    archive(reader._client, grid)
+    return grid
 
 
 def detect(previous, current):
@@ -33,6 +36,8 @@ def detect(previous, current):
                 events.append(key)
     active = set(previous.get("alerts", []))
     flags = {
+        "rhossMismatch": m.get("rhoss_mismatch") == 1,
+        "rhossError": m.get("rhoss_AllErr",0) != 0,
         "voltage": any(m.get(k) is not None and not 207 <= m[k] <= 253 for k in ("afore_v","shelly_v")),
         "frequency": m.get("grid_hz") is not None and not 49.5 <= m["grid_hz"] <= 50.5,
         "import": m.get("grid_import_w",0)>6000,
@@ -41,6 +46,10 @@ def detect(previous, current):
         "inverter": m.get("afore_v") is None or m.get("grid_hz") is None,
         "battery": m.get("battery_soc_pct") is None,
     }
+    for code, field in (("rhossMismatch","rhoss_WatBoxElcHeRunSta"),("rhossError","rhoss_AllErr")):
+        if code in active and (m.get(field) is None or
+                (code=="rhossMismatch" and m[field]==1 and (m.get("heat_pump_power_w") or 0)<1800)):
+            flags[code] = True
     for k, dependencies in {"voltage":["afore_v","shelly_v"],"frequency":["grid_hz"]}.items():
         if k in active and any(m.get(x) is None for x in dependencies):
             flags[k] = True

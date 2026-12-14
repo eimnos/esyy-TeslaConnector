@@ -357,7 +357,7 @@ export async function readMeterMonth(signal, key) {
       const dt=t-prev?.t;
       if(dt>0 && dt<=25000) for(const id of Object.keys(fields)){
         if(Number.isFinite(row[id]) && Number.isFinite(prev[id]))
-          totals[id]=(totals[id]??0)+(row[id]+prev[id])*dt/7200000;
+          totals[id]=(totals[id]??0)+(row[id]+prev[id])*(dt/1000)/7200000;
       }
       prev={...row,t};
     }

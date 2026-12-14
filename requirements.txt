@@ -2,3 +2,4 @@ pysolarmanv5
 python-dotenv
 pytest
 requests
+pycryptodome>=3.23

@@ -64,23 +64,25 @@ def collect(folder):
     row = {"utc":datetime.now(timezone.utc).isoformat(), "errors":[]}
     keyfile = credential_path().with_name("rhoss.dpapi")
     row["status_requested"] = keyfile.exists()
-    for attempt in range(2):
+    started = time.monotonic()
+    row["offset_ms"] = []
+    for attempt, offset in enumerate((0.6, 3.8, 7.0)):
+        time.sleep(max(0, started + offset - time.monotonic()))
+        row["offset_ms"].append(round(1000*(time.monotonic()-started)))
         try:
             key = transform(keyfile.read_bytes(), True) if row["status_requested"] else None
-            body, ms = read(key, CORE if not attempt else FIELDS)
-            if key and not attempt and ms < 900:
+            body, ms = read(key, CORE)
+            row.update(raw=body, latency_ms=ms, utc=datetime.now(timezone.utc).isoformat())
+            if key and attempt < 2 and ms < 900:
                 group = EXTRA[_cursor:_cursor+10]
                 _cursor = (_cursor+10) if _cursor+10 < len(EXTRA) else 0
                 try:
                     row["extra"], row["extra_ms"] = read(key, ["Pow"]+group)
                 except Exception as exc:
                     row["extra_error"] = type(exc).__name__
-            row.update(raw=body, latency_ms=ms)
             break
         except Exception as exc:
             row["errors"].append(type(exc).__name__)
-            if not attempt:
-                time.sleep(.4)
     row["attempts"] = attempt+1
     folder.mkdir(exist_ok=True, parents=True)
     with gzip.open(folder / (row["utc"][:10]+".jsonl.gz"), "at", encoding="utf8") as f:

@@ -125,13 +125,17 @@ def _poll(folder):
         logging.exception("Rhoss: raccolta non disponibile")
 
 
-def append_sample(output, payload):
+def begin_sample(output):
     global _worker, _recent
     if _worker and _worker.is_alive():
         return
     row, _recent = _recent, None
     _worker = threading.Thread(target=_poll, args=(output.with_name("rhoss_diagnostics"),), daemon=True)
     _worker.start()
+    return row
+
+
+def finish_sample(row, payload):
     if row:
         m = payload["measurements"]
         m.update(metrics(row, payload["sample_timestamp"]))

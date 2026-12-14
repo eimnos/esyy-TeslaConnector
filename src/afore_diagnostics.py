@@ -52,6 +52,6 @@ def capture(client, grid, folder):
 
 def archive(client, grid):
     try:
-        capture(client, grid, Path(__file__).resolve().parents[1]/"data"/"afore_diagnostics")
+        return capture(client, grid, Path(__file__).resolve().parents[1]/"data"/"afore_diagnostics")
     except Exception:
         logging.warning("Archivio diagnostico Afore non disponibile")

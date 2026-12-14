@@ -13,8 +13,7 @@ def grid_quality(reader):
     except Exception:
         logging.warning("Lettura tensione Afore non disponibile")
         grid = {}
-    from src.afore_diagnostics import archive
-    archive(reader._client, grid)
+
     return grid
 
 
@@ -40,12 +39,14 @@ def detect(previous, current):
         "rhossError": m.get("rhoss_AllErr",0) != 0,
         "voltage": any(m.get(k) is not None and not 207 <= m[k] <= 253 for k in ("afore_v","shelly_v")),
         "frequency": m.get("grid_hz") is not None and not 49.5 <= m["grid_hz"] <= 50.5,
-        "import": m.get("grid_import_w",0)>6000,
+        "import": (m.get("grid_import_w") or 0)>6000,
         "climateMeter": m.get("climate_power_w") is None,
         "meter": m.get("shelly_v") is None,
         "inverter": m.get("afore_v") is None or m.get("grid_hz") is None,
         "battery": m.get("battery_soc_pct") is None,
     }
+    if "import" in active and m.get("grid_import_w") is None:
+        flags["import"] = True
     for code, field in (("rhossMismatch","rhoss_WatBoxElcHeRunSta"),("rhossError","rhoss_AllErr")):
         if code in active and (m.get(field) is None or
                 (code=="rhossMismatch" and m[field]==1 and (m.get("heat_pump_power_w") or 0)<1800)):

@@ -179,6 +179,7 @@ class AforeReader:
             self._config.collector_serial,
             port=self._config.collector_port,
             mb_slave_id=1,
+            socket_timeout=2,
             verbose=False,
         )
 

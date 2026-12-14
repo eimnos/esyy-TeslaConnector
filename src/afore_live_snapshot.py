@@ -87,31 +87,19 @@ def save_snapshot(path: Path, payload: dict) -> None:
 def collect_once(
     reader: AforeReader, output: Path, pv_register: int, queue: Path | None
 ) -> str:
+    if queue is not None:
+        from src.energy_cycle import run_cycle
+        return run_cycle(reader, output, pv_register, queue)
     try:
         sample = reader.read_snapshot()
         try:
             battery = reader.read_battery()
         except (ValueError, RuntimeError, OSError):
             battery = None
-        quality = grid_quality(reader) if queue is not None else {}
     finally:
         reader.close()
     payload = snapshot_payload(sample, pv_register, battery)
-    if queue is not None:
-        payload["measurements"].update(read_jaecoo(output.with_name("jaecoo_shelly.json")))
-        payload["measurements"].update(read_climate(output.with_name("climate_shelly.json")))
-        payload["measurements"].update(quality)
-        try:
-            from src.rhoss import append_sample
-            append_sample(output, payload)
-        except Exception:
-            import logging
-            logging.exception("Rhoss: campione omesso")
-        record(output, payload, queue, enqueue_snapshot)
-        enqueue_snapshot(queue, payload)
     save_snapshot(output, payload)
-    if queue is not None and os.name == "nt":
-        observe_grid(payload, credential_path().with_name("tesla-alert-latest.json"))
     return sample.timestamp_utc
 
 

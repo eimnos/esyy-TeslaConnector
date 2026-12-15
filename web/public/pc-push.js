@@ -1,0 +1,8 @@
+self.addEventListener("push",event=>{
+ const {title,body}=event.data.json();
+ event.waitUntil(self.registration.showNotification(title,{body,tag:"esyy-pc-temperature",icon:"/energy-icon-192.png"}));
+});
+self.addEventListener("notificationclick",event=>{
+ event.notification.close();
+ event.waitUntil(self.clients.openWindow("/energy/pc"));
+});

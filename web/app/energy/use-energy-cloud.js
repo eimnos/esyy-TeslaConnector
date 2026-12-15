@@ -366,3 +366,20 @@ export async function readMeterMonth(signal, key) {
   }
   return {bucket:key+"-01",measurements:totals};
 }
+
+export async function readPc(days, signal) {
+  const base = source => client.from("afore_telemetry_samples").select("sample")
+    .eq("site_id",siteId).eq("source",source).order("sample_timestamp",{ascending:false});
+  const since=new Date(Date.now()-(days*24+1)*3600000).toISOString();
+  const [recent,history]=await Promise.all([
+    base("esyy_pc").limit(days?125:1).abortSignal(signal),
+    days?base("esyy_pc_hour").gte("sample_timestamp",since).limit(730).abortSignal(signal):null
+  ]);
+  if(recent.error||history?.error)throw Error("PC");
+  return [...(history?.data||[]).flatMap(r=>r.sample.rows),...recent.data.map(r=>r.sample)];
+}
+
+export async function savePcAlert(value) {
+  const {error}=await client.auth.updateUser({data:{pc_alert:value}});
+  if(error)throw error;
+}

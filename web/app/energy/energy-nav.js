@@ -22,6 +22,7 @@ export default function EnergyNav({ current, actions, status }) {
       </button>
       <div id="energy-more-actions" className={styles.morePanel} hidden={!expanded && !status}>
         <button type="button" onClick={()=>{setExpanded(false); router.push("/energy/diagnostica");}}>Diagnostica</button>
+        <button type="button" onClick={()=>{setExpanded(false); router.push("/energy/pc");}}>ESYY-PC</button>
         {actions.map(({ label, disabled, run }) => <button key={label} type="button" disabled={disabled}
           onClick={() => { setExpanded(false); run(); }}>{label}</button>)}
         {status && <p role="alert">{status}</p>}

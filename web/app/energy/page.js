@@ -6,6 +6,7 @@ import { useEnergyCloud } from "./use-energy-cloud";
 import PlantFlow from "./plant-flow";
 import EnergyDetails from "./energy-details";
 import EnergyCharts from "./energy-charts";
+import {PcBadge} from "./pc/status";
 import EnergyNav from "./energy-nav";
 
 const powerFields = ["pv_power_w", "load_power_w", "grid_import_w", "grid_export_w"];
@@ -123,6 +124,7 @@ function EnergyDashboard({ cloud }) {
       <section className={styles.hero} aria-label="Flusso dell’energia">
         <header className={styles.mobileHeader}>
           <span className={styles.energyLogo} role="img" aria-label="ESYY Energy" />
+          {cloud.session&&<PcBadge/>}
           <div className={styles.sceneMeta}>
             {sample && <time dateTime={sample.sample_timestamp} data-stale={Boolean(stale)}>
               {mobileTimestampFormat.format(new Date(sample.sample_timestamp))}

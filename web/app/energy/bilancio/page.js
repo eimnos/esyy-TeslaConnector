@@ -3,11 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { readMeterMonth, readEnergyDay, readEnergyTotals, readLedgerSeed, readTeslaAppSummaries, readTeslaChargeHistory, readTeslaOdometer, useEnergyCloud } from "../use-energy-cloud";
+import Analysis from "./Analysis";
 import EnergyNav from "../energy-nav";
 import styles from "./bilancio.module.css";
 import { homeTariff, calculateMonth, dieselReference, extendSheetMonth, monthlyComparisons, present, recovery, sheetCutoff, solarmanCutoff, sum, teslaSessionCost, totals } from "./metrics.mjs";
 
-const sections = ["Riepilogo", "Fotovoltaico", "Bollette", "GSE", "Tesla", "Jaecoo", "Clima", "Parametri"];
+const sections = ["Riepilogo", "Analisi", "Fotovoltaico", "Bollette", "GSE", "Tesla", "Jaecoo", "Clima", "Parametri"];
 const euro = new Intl.NumberFormat("it-IT", {style:"currency", currency:"EUR"});
 const number = new Intl.NumberFormat("it-IT", {maximumFractionDigits:2});
 const monthKey = (y,m) => `${y}-${String(m).padStart(2,"0")}`;
@@ -128,7 +129,7 @@ function Ledger({storageKey,cloudEnabled}) {
         try {
           const days=await readEnergyTotals(signal,key,"month");
           const measurements={};
-          for(const field of ["jaecoo","heatPump","airConditioner","solar"]){
+          for(const field of ["jaecoo","heatPump","airConditioner","solar","grid","export","home","climate"]){
             measurements[field]=sum(days.map(row=>row.measurements?.[field]));
           }
           rows.push({bucket:key+"-01",measurements});
@@ -199,10 +200,17 @@ function Ledger({storageKey,cloudEnabled}) {
     teslaSessionCost(session, session.home===true ? "home" : data.places[placeKey(session.place)], tariff(session.date.slice(0, 7)).rate);
   const production = new Map((jaecoo?.key === jaecooYears ? jaecoo.rows ?? [] : [])
     .map(row => [row.bucket.slice(0, 7), row]));
-  const history = [...new Set([...Object.keys(data.months), ...byMonth.keys(), month])].sort().map(key => ({
+  const history = [...new Set([...Object.keys(data.months), ...byMonth.keys(), ...production.keys(), month])].sort().map(key => ({
+    heatPump: production.get(key)?.measurements?.heatPump,
+    airConditioner: production.get(key)?.measurements?.airConditioner,
     solar: production.get(key)?.measurements?.solar,
     estimatedSolar: production.get(key)?.estimatedSolar,
-    month: key, ...calculateMonth(reportMonth(key), effectiveParams(data, key), byMonth.get(key) ?? [],
+    month: key, ...calculateMonth(key > cutoffMonth ? {
+      ...reportMonth(key),
+      use: data.months[key]?.use ?? production.get(key)?.measurements?.home,
+      buy: data.months[key]?.buy ?? production.get(key)?.measurements?.grid,
+      sold: data.months[key]?.sold ?? production.get(key)?.measurements?.export,
+    } : reportMonth(key), effectiveParams(data, key), byMonth.get(key) ?? [],
       sessionPrice, key === latestMonth ? fuel?.price : undefined),
   }));
   const selectedMonths = history.filter(row => scope === "all" || (scope === "year" ? row.month.startsWith(month.slice(0, 4)) : row.month === month));
@@ -288,6 +296,7 @@ function Ledger({storageKey,cloudEnabled}) {
       if(Math.abs(dx)>65&&Math.abs(dx)>2*Math.abs(dy))setTab(i=>Math.max(0,Math.min(sections.length-1,i+(dx<0?1:-1))));
       touch.current=null;
     }}>
+      {tab===1 && <Analysis month={month} history={history} rates={date=>effectiveParams(data,date)} sessions={[...charges.values()]}/>}
       {tab===0 && <>
         <section className={styles.monthly} aria-label="KPI mensili">
           <h2>{monthLabel(month)}</h2>
@@ -315,7 +324,7 @@ function Ledger({storageKey,cloudEnabled}) {
               </article>)}
           </div>
           {missing.length > 0 && <div className={styles.missing}>
-            {missing.map(label => <button key={label} onClick={() => setTab(label === "Ricavo GSE" ? 3 : 2)}>{label === "Ricavo GSE" ? "Registra conto GSE" : "Registra bolletta"}</button>)}
+            {missing.map(label => <button key={label} onClick={() => setTab(label === "Ricavo GSE" ? 4 : 3)}>{label === "Ricavo GSE" ? "Registra conto GSE" : "Registra bolletta"}</button>)}
           </div>}
         </section>
         <section className={styles.longTerm} aria-label="KPI annuali e totali">
@@ -340,22 +349,22 @@ function Ledger({storageKey,cloudEnabled}) {
         {monthData.source && <details className={styles.card}><summary>Riga originale del foglio</summary><dl>{data.headings.slice(2).map((label,i)=>label&&monthData.source[i+2]!==""&&monthData.source[i+2]!=null&&<div key={i}><dt>{label}</dt><dd>{typeof monthData.source[i+2]==="number"?number.format(monthData.source[i+2]):monthData.source[i+2]}</dd></div>)}</dl></details>}
         <p className={styles.storage}>Questa versione salva il bilancio nel browser. <button onClick={exportBalance}>Esporta una copia</button></p>
       </>}
-      {tab===1 && <form className={styles.card} key={month} onSubmit={e=>{e.preventDefault(); const next={...monthData}; for(const [key] of meterEntries)next[key]=readNumber(e.currentTarget,key);save({...data,months:{...data.months,[month]:next}});}}>
+      {tab===2 && <form className={styles.card} key={month} onSubmit={e=>{e.preventDefault(); const next={...monthData}; for(const [key] of meterEntries)next[key]=readNumber(e.currentTarget,key);save({...data,months:{...data.months,[month]:next}});}}>
         <h2>Misure fotovoltaico</h2><div className={styles.inputs}>{meterEntries.map(([key,label])=><label key={key}>{label}<input name={key} type="number" step="any" min="0" defaultValue={monthData[key]??""} /></label>)}</div><button>Salva mese</button>
       </form>}
       {documents[sections[tab]] && <DocumentList key={sections[tab]} config={documents[sections[tab]]}
         months={data.months} selectedMonth={month} onSave={(key, values) =>
           save({ ...data, months: { ...data.months, [key]: { ...data.months[key], ...values } } })} />}
-      {[5,6].includes(tab)&&<div className={styles.period}>
+      {[6,7].includes(tab)&&<div className={styles.period}>
         {missingLoads.length>0&&<span role="alert">Dati incompleti · {missingLoads.map(monthLabel).join(", ")}</span>}
         <button type="button" onClick={()=>{setJaecoo(null);setRetry(v=>v+1);}}>Aggiorna consumi</button>
       </div>}
-      {[4,5,6].includes(tab) && <article className={styles.card}>
+      {[5,6,7].includes(tab) && <article className={styles.card}>
         <h2>Costo con FV · {monthLabel(month)}</h2>
         <strong>{tariffLabel(month)}</strong>
         <p>Per ogni mese senza bolletta usiamo la media dei tre mesi precedenti. Quando inserisci la bolletta, i consumi domestici di quel mese vengono ricalcolati.</p>
       </article>}
-      {tab===4 && <>
+      {tab===5 && <>
         <TeslaAppSummary rows={teslaAppSummaries} />
         <div className={styles.period} aria-label="Periodo del bilancio">{[["month","Mese"],["year","Anno"],["all","Tutto lo storico"]].map(([value,label]) => <button key={value} aria-pressed={scope===value} onClick={()=>setScope(value)}>{label}</button>)}</div>
           <Comparison title="Tesla · costo per km" unit="€/km"
@@ -435,7 +444,7 @@ function Ledger({storageKey,cloudEnabled}) {
           <button>Salva regola</button><ul>{Object.entries(data.places).map(([name,value])=><li key={name}>{name} · {{free:"Gratuito",home:"Tariffa domestica con FV",manual:"Costo manuale"}[value]}</li>)}</ul>
         </form>
       </>}
-      {tab===5 && <>
+      {tab===6 && <>
         <div className={styles.period} aria-label="Periodo del bilancio">{[["month","Mese"],["year","Anno"],["all","Tutto lo storico"]].map(([value,label]) => <button key={value} aria-pressed={scope===value} onClick={()=>setScope(value)}>{label}</button>)}</div>
           <article className={styles.comparison}><h2>Jaecoo · ricarica a casa</h2>
             <strong className={styles.kpiValue}>{money(sum(jaecooRows.map(row=>row.cost)))}</strong>
@@ -445,7 +454,7 @@ function Ledger({storageKey,cloudEnabled}) {
             {jaecooRows.some(row=>!present(row.cost)) && <small>Per alcuni mesi manca il costo per kWh con FV.</small>}
           </article>
       </>}
-      {tab===6 && <>
+      {tab===7 && <>
         <div className={styles.period} aria-label="Periodo del bilancio">{[["month","Mese"],["year","Anno"],["all","Tutto lo storico"]].map(([value,label]) => <button key={value} aria-pressed={scope===value} onClick={()=>setScope(value)}>{label}</button>)}</div>
           {[["heatPump","Pompa di calore"],["airConditioner","Climatizzatore"]].map(([field,label])=>{
             const rows=loadRows(field);
@@ -463,7 +472,7 @@ function Ledger({storageKey,cloudEnabled}) {
           })}
           <p>Tariffa domestica con FV calcolata mese per mese. Questi costi sono già inclusi nella spesa di casa. Misure dal 13 dicembre 2026, ore 14:03.</p>
       </>}
-      {tab===7 && <>
+      {tab===8 && <>
         <form className={styles.card} key={month} onSubmit={e=>{e.preventDefault(); const f=e.currentTarget;save({...data,params:{...data.params,cost:readNumber(f,"cost"),deduction:readNumber(f,"deduction")??50,carPremium:readNumber(f,"carPremium"),dieselConsumption:readNumber(f,"dieselConsumption")},rates:{...data.rates,[month]:{buy:readNumber(f,"buy"),sell:readNumber(f,"sell"),diesel:readNumber(f,"diesel")}}});}}>
           <h2>Impianto e tariffe</h2><p>Le tariffe entrano in vigore dal mese selezionato.</p><div className={styles.inputs}>
           {[[ "cost","Costo impianto (€)"],["deduction","Detrazione (%)"],["buy","Acquisto (€/kWh)"],["sell","Immissione stimata (€/kWh)"],["diesel","Gasolio (€/l)"],["dieselConsumption","Consumo auto diesel (l/100 km)"],["carPremium","Sovrapprezzo Tesla rispetto al diesel (€)"]].map(([key,label])=><label key={key}>{label}<input name={key} type="number" min="0" max={key==="deduction"?100:undefined} step="any" defaultValue={effective[key]??""}/></label>)}</div><button>Salva parametri</button>

@@ -1,0 +1,18 @@
+.box{display:grid;gap:14px;min-width:0;color:#e5f6ee;line-height:1.45;font-size:.92rem}
+.box small,.box a{color:#bbd7cb;font-size:.81rem}
+.box b,.hero strong{display:block;font-variant-numeric:tabular-nums;font-size:1.08rem}
+.box h3{margin:8px 0 0;color:inherit}
+.box .hero,.box article,.grid>div{border-radius:16px;background:#1a4036;padding:14px;min-width:0}
+.box .hero{background:linear-gradient(120deg,#205946,#153e36);padding:20px}
+.hero strong{font-size:2.35rem;letter-spacing:-.04em;color:#a6f2c0}
+.box article[data-high=true]{background:#513b27;color:#ffdf9f}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.grid meter{display:block;width:100%;height:13px;margin-top:8px;appearance:none;background:transparent}
+.grid meter::-webkit-meter-bar{background:#34564c;border:none}
+.grid meter::-webkit-meter-optimum-value{background:#83dfac}
+.grid>div+div meter::-webkit-meter-optimum-value{background:#8acada}
+.tabs,.picker{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.box .tabs button,.box .picker button{flex:auto;background:#21483e;color:#dbf4e7;border:0;border-radius:12px;padding:10px 6px;font-size:.83rem;min-height:44px}
+.box .tabs button[aria-pressed=true]{background:#a6edbf;color:#103629}
+.box .picker input{max-width:100%;min-width:0;width:auto;color-scheme:dark;background:#153b32;color:white;padding:10px;border:1px solid #507769;border-radius:10px}
+.box .picker label{color:inherit}

@@ -1,18 +1,38 @@
-.box{display:grid;gap:14px;min-width:0;color:#e5f6ee;line-height:1.45;font-size:.92rem}
-.box small,.box a{color:#bbd7cb;font-size:.81rem}
-.box b,.hero strong{display:block;font-variant-numeric:tabular-nums;font-size:1.08rem}
-.box h3{margin:8px 0 0;color:inherit}
-.box .hero,.box article,.grid>div{border-radius:16px;background:#1a4036;padding:14px;min-width:0}
-.box .hero{background:linear-gradient(120deg,#205946,#153e36);padding:20px}
-.hero strong{font-size:2.35rem;letter-spacing:-.04em;color:#a6f2c0}
-.box article[data-high=true]{background:#513b27;color:#ffdf9f}
-.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-.grid meter{display:block;width:100%;height:13px;margin-top:8px;appearance:none;background:transparent}
-.grid meter::-webkit-meter-bar{background:#34564c;border:none}
-.grid meter::-webkit-meter-optimum-value{background:#83dfac}
-.grid>div+div meter::-webkit-meter-optimum-value{background:#8acada}
-.tabs,.picker{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.box .tabs button,.box .picker button{flex:auto;background:#21483e;color:#dbf4e7;border:0;border-radius:12px;padding:10px 6px;font-size:.83rem;min-height:44px}
-.box .tabs button[aria-pressed=true]{background:#a6edbf;color:#103629}
-.box .picker input{max-width:100%;min-width:0;width:auto;color-scheme:dark;background:#153b32;color:white;padding:10px;border:1px solid #507769;border-radius:10px}
-.box .picker label{color:inherit}
+.box{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;color:#153a2d;background:#eaf2eb;line-height:1.45;font-size:.95rem;font-variant-numeric:tabular-nums}
+.box small,.box a,.box details{color:#405f53;font-size:.86rem}
+.box small{display:block}
+.box a{text-decoration:underline}
+.box h3{margin:0;color:#163f32;font-size:1.12rem;letter-spacing:-.025em}
+.box .hero,.card,.box article{padding:clamp(15px,4vw,25px);border-radius:22px;border:1px solid #d6e5db;box-shadow:0 4px 14px #183d2e07;background:#fcfefb;display:grid;gap:12px;min-width:0}
+.box .hero{background:radial-gradient(ellipse at 100% 0%,#296551,transparent 72%),#10372d;color:white;border:0}
+.hero small,.hero details{color:#d9f4e7}
+.hero .line small{background:#ffffff17;border-radius:20px;padding:4px 9px;font-size:.77rem}
+.total,.line,.legend,.picker{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.total strong{font-size:clamp(2rem,8vw,3rem);letter-spacing:-.05em;line-height:1.15;color:#adf7c7}
+.total span{color:#dcf7da;font-size:.9rem}
+.pair,.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pair{border-top:1px solid #ffffff36;padding-top:12px}
+.pair b,.grid b{font-size:1.1rem;display:block}
+.grid>div,.weather{background:#e8f3ed;color:#173b30;padding:11px;border-radius:13px}
+.weather{font-size:.87rem}
+.box summary{cursor:pointer;font-weight:600;padding:5px 0}
+.ringRow{display:grid;grid-template-columns:68px 1fr;align-items:center;gap:14px}
+.ring,.ring span{border-radius:50%;display:grid;place-items:center}
+.ring{height:68px;background:conic-gradient(var(--tone) var(--arc),#e2ede6 0)}
+.ring span{background:#fcfefb;height:54px;width:54px;font-weight:700}
+.legend{justify-content:flex-start;gap:14px;font-size:.83rem;font-weight:650}
+.plot{touch-action:pan-y;cursor:crosshair;max-width:680px;width:100%;margin:auto}
+.plot svg{display:block}
+.load{border-top:1px solid #dbe8df;padding:12px 0 2px;display:grid;gap:7px}
+.track{height:7px;background:#dfece4;border-radius:12px;overflow:hidden}
+.track i{display:block;height:100%;background:linear-gradient(90deg,#21785a,#47aa78);border-radius:inherit}
+.row{display:grid;grid-template-columns:minmax(80px,1fr) minmax(32px,1fr) auto;gap:10px;align-items:center;font-size:.85rem}
+.row:last-child i{background:#407994}
+.load small[data-high=true]{color:#8a3907;background:#fff0d6;padding:8px;border-radius:10px}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);padding:4px;background:#d5e6db;border-radius:16px}
+.box .tabs button,.box .picker button,.box .picker input{font-size:.86rem;font-weight:600;min-height:44px;background:transparent;color:#143a2f;border:0;border-radius:12px;padding:6px 3px}
+.box .tabs button[aria-pressed=true]{background:#184e3a;color:white;box-shadow:0 2px 6px #153d3022}
+.box .picker button,.box .picker input{background:#fff;border:1px solid #a6c5b5;padding:8px 12px;color-scheme:light;width:auto;min-width:0;max-width:100%}
+.box .picker label{color:#153a2d}
+@media(max-width:370px){.box .tabs button{font-size:.76rem}.pair b{font-size:1rem}}
+@media(min-width:740px){.box{max-width:720px;margin:auto}.grid{gap:16px}}

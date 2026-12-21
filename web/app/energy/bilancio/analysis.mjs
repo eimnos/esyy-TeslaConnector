@@ -51,3 +51,19 @@ export function fromSamples(bucket, samples){
  }
  return present(measurements.home)?{bucket,measurements,last:samples.at(-1).sample_timestamp}:null;
 }
+
+export function profile(samples){
+ const clock=new Intl.DateTimeFormat("it-GB",{timeZone:"Europe/Rome",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+ const buckets=new Map();
+ for(const r of samples){
+  const [h,m]=clock.format(new Date(r.sample_timestamp)).split(":").map(Number);
+  const t=h*60+Math.floor(m/10)*10;
+  if(!buckets.has(t))buckets.set(t,{t,label:String(h).padStart(2,"0")+":"+String(t%60).padStart(2,"0"),solar:[],home:[]});
+  for(const id of ["solar","home"]){
+   const value=r.measurements?.[meters[id]];
+   if(present(value))buckets.get(t)[id].push(value);
+  }
+ }
+ const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length/1000:null;
+ return [...buckets.values()].sort((a,b)=>a.t-b.t).map(b=>({...b,home:mean(b.home),solar:mean(b.solar)}));
+}

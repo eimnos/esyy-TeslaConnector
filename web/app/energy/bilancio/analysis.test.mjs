@@ -36,3 +36,8 @@ test("daily sample recovery skips gaps, preserves zero and missing channels",()=
  assert.equal(m.heatPump,undefined);
  assert.equal(fromSamples("2026-12-21",[]),null);
 });
+import {profile} from "./analysis.mjs";
+test("profile uses Rome time, kW and preserves gaps",()=>{
+ const points=profile([0,5,30].map((n,i)=>({sample_timestamp:new Date(Date.UTC(2026,11,21,8,n)).toISOString(),measurements:{load_power_w:1000+i*1000}})));
+ assert.deepEqual(points.map(p=>[p.label,p.home,p.solar]),[["09:00",1.5,null],["09:30",3,null]]);
+});

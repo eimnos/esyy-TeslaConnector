@@ -26,3 +26,13 @@ test("outliers require enough past days and matching weather",()=>{
  weather[rows[1].bucket].temp=12;
  assert.equal(check(),null);
 });
+import {fromSamples} from "./analysis.mjs";
+test("daily sample recovery skips gaps, preserves zero and missing channels",()=>{
+ const samples=[0,10,50,60].map(t=>({sample_timestamp:new Date(t*1000).toISOString(),
+ measurements:{load_power_w:1800,pv_power_w:0,grid_import_w:1800}}));
+ const {measurements:m}=fromSamples("2026-12-21",samples);
+ assert.equal(m.home,.01);
+ assert.equal(m.solar,0);
+ assert.equal(m.heatPump,undefined);
+ assert.equal(fromSamples("2026-12-21",[]),null);
+});

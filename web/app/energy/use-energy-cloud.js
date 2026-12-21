@@ -214,11 +214,11 @@ export function energyDate(date = new Date()) {
   return romeDate.format(date);
 }
 
-export async function readEnergyTotals(signal, date, range) {
+export async function readEnergyTotals(signal, date, range, windowEnd) {
   if (!client) return [];
   const [year, month] = date.split("-").map(Number);
-  const start = range === "month" ? date.slice(0, 7) + "-01" : year + "-01-01";
-  const end = new Date(Date.UTC(year, range === "month" ? month : 12, 1)).toISOString().slice(0, 10);
+  const start = windowEnd ? date : range === "month" ? date.slice(0, 7) + "-01" : year + "-01-01";
+  const end = windowEnd ?? new Date(Date.UTC(year, range === "month" ? month : 12, 1)).toISOString().slice(0, 10);
   const { data, error } = await client.rpc("afore_chart_energy", {
     plant: siteId, first_day: start, last_day: end, resolution: range === "month" ? "day" : "month",
   }).abortSignal(signal);

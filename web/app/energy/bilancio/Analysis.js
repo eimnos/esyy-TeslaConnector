@@ -1,8 +1,8 @@
 import {useEffect,useState} from "react";
-import {energyDate,readEnergyTotals} from "../use-energy-cloud";
+import {energyDate,readEnergyDay,readEnergyTotals} from "../use-energy-cloud";
 import {homeSeries} from "../../../lib/net-home.mjs";
 import {present} from "./metrics.mjs";
-import {compare,daily,period,shift,summary,key} from "./analysis.mjs";
+import {fromSamples,compare,daily,period,shift,summary,key} from "./analysis.mjs";
 import s from "./analysis.module.css";
 
 const fmt=(x,u="")=>present(x)?x.toLocaleString("it-IT",{maximumFractionDigits:2})+u:"—";
@@ -45,10 +45,33 @@ function Day({month,rates,sessions}){
   const c=new AbortController(),start=shift(date,-28);
   set(null);weather({});
   weatherFor(start,date,c.signal).then(w=>{if(!c.signal.aborted)weather(w)}).catch(()=>{});
-  const months=[...new Set([start.slice(0,7),date.slice(0,7)])];
-  Promise.allSettled(months.map(m=>readEnergyTotals(c.signal,m,"month"))).then(results=>{
-   if(!c.signal.aborted)set({date,rows:results.flatMap(r=>r.value??[]),failed:results.some(r=>r.status==="rejected")});
-  });
+  const signal=c.signal;
+  async function load(){
+   let current=null,failed=false;
+   try{
+    current=fromSamples(date,await readEnergyDay(signal,date));
+   }catch{failed=true}
+   if(signal.aborted)return;
+   if(!current){
+    try{
+     current=(await readEnergyTotals(signal,date,"month",shift(date,1))).find(r=>r.bucket===date);
+     if(current)failed=false;
+    }catch{failed=true}
+   }
+   if(signal.aborted)return;
+   const rows=current?[current]:[];
+   set({date,rows:[...rows],failed,loading:!!current});
+   if(!current)return;
+   let partial=false;
+   for(let n=0;n<28&&!signal.aborted;n+=7){
+    try{
+     const end=shift(date,-n);
+     rows.push(...await readEnergyTotals(signal,shift(end,-7),"month",end));
+    }catch{partial=true}
+    if(!signal.aborted)set({date,rows:[...rows],partial,loading:n<21});
+   }
+  }
+  load();
   return ()=>c.abort();
  },[date,refresh]);
  const rows=homeSeries(data?.date===date?data.rows:[],sessions,"month");
@@ -58,11 +81,14 @@ function Day({month,rates,sessions}){
  <div className={s.picker}><input aria-label="Giorno" type="date" max={today} value={date} onChange={e=>{if(e.target.value&&e.target.value<=today)setDate(e.target.value)}}/>
  <button type="button" onClick={()=>retry(refresh+1)}>Aggiorna</button></div>
  {data?.failed&&<p role="alert">Lettura cloud incompleta. Riprova con Aggiorna.</p>}
- {!data||data.date!==date?<p>Carico le giornate…</p>:!day?<p>Nessun dettaglio giornaliero disponibile. I totali storici restano consultabili per mese e stagione.</p>:<>
+ {!data||data.date!==date?<p>Carico le letture del giorno…</p>:data.failed?null:!day?<p>Nessun dettaglio giornaliero disponibile. I totali storici restano consultabili per mese e stagione.</p>:<>
+ {day.last&&<small>Ultima lettura · {new Date(day.last).toLocaleTimeString("it-IT",{timeZone:"Europe/Rome"})}</small>}
  <Indicators item={summary([daily(day,rates(date.slice(0,7)))])}/>
  <small>Stima alle tariffe del mese, incluse le immissioni. {date===today?"Giornata in corso. ":""}I totali possono includere ricostruzioni Solarman e intervalli mancanti.</small>
  <div className={s.grid}>{[["Produzione",m.solar],["Consumo",m.home],["Prelievo",m.grid],["Immissione",m.export]].map(([l,x])=><div key={l}><small>{l}</small><b>{fmt(x," kWh")}</b></div>)}</div>
  <h3>Consumi e meteo</h3>
+ {data.loading&&<small>Carico i confronti storici…</small>}
+ {data.partial&&<small>Storico incompleto per il confronto.</small>}
  <small>Fontaniva · {date===today?"Previsione giornaliera":"Stima giornaliera"} · <a href="https://open-meteo.com/">Open-Meteo</a></small>
  <div>{fmt(w?.temp," °C")} medi · {fmt(w?.sun," kWh/m²")} di sole</div>
  {[["netHome","Casa al netto dei carichi noti"],["heatPump","Pompa di calore"],["airConditioner","Climatizzatore"]].map(([field,label])=>{

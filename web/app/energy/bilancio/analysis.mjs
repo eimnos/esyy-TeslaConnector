@@ -34,3 +34,20 @@ export function compare(day,rows,weather,field){
  const mad=middle(similar.map(x=>Math.abs(x-median)).sort((a,b)=>a-b));
  return {median,n:similar.length,high:v-median>Math.max(1,median*.25,3*mad)};
 }
+
+const meters={home:"load_power_w",grid:"grid_import_w",solar:"pv_power_w",export:"grid_export_w",
+ heatPump:"heat_pump_power_w",airConditioner:"air_conditioner_power_w",climate:"climate_power_w",jaecoo:"jaecoo_power_w"};
+
+export function fromSamples(bucket, samples){
+ const measurements={};
+ for(let i=1;i<samples.length;i++){
+  const prev=samples[i-1],next=samples[i];
+  const ms=Date.parse(next.sample_timestamp)-Date.parse(prev.sample_timestamp);
+  if(!(ms>0&&ms<=25000))continue;
+  for(const [name,field] of Object.entries(meters)){
+   const a=prev.measurements?.[field],b=next.measurements?.[field];
+   if(present(a)&&present(b))measurements[name]=(measurements[name]??0)+(Math.max(0,a)+Math.max(0,b))*ms/7200000000;
+  }
+ }
+ return present(measurements.home)?{bucket,measurements,last:samples.at(-1).sample_timestamp}:null;
+}

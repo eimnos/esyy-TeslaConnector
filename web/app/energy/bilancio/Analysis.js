@@ -1,7 +1,8 @@
 import {useEffect,useState} from "react";
 import {energyDate,readEnergyDay,readEnergyTotals} from "../use-energy-cloud";
 import {homeSeries} from "../../../lib/net-home.mjs";
-import {present} from "./metrics.mjs";
+import {mobility,fleetTotals} from "./mobility.mjs";
+import {dieselReference,present} from "./metrics.mjs";
 import {profile,fromSamples,compare,daily,period,shift,summary,key} from "./analysis.mjs";
 import s from "./analysis.module.css";
 
@@ -26,7 +27,7 @@ async function weatherFor(start,end,signal){
  return Object.fromEntries(d.time.map((t,i)=>[t,{temp:d.temperature_2m_mean[i],
   sun:present(d.shortwave_radiation_sum[i])?d.shortwave_radiation_sum[i]/3.6:null}]));
 }
-const metrics=[["saving","Risparmio FV",euro],["baseline","Senza FV",euro],["net","Con FV, al netto GSE",euro],["gse","Ricavo GSE",euro],["use","Consumo"],["buy","Prelievo"],["solar","Produzione"],["sold","Immissione"],["heatPump","Pompa di calore"],["airConditioner","Climatizzatore"],["temp","Temperatura media",x=>fmt(x," °C")],["sun","Irraggiamento",x=>fmt(x," kWh/m²")],["independent","Autonomia",pct],["retained","FV trattenuto",pct]];
+const metrics=[["saving","Risparmio FV",euro],["tesla","Tesla · risparmio sul diesel",euro],["carCost","Tesla · ricariche",euro],["diesel","Gasolio equivalente",euro],["km","Tesla · distanza equivalente",x=>fmt(x," km")],["baseline","Senza FV",euro],["net","Con FV, al netto GSE",euro],["gse","Ricavo GSE",euro],["use","Consumo"],["buy","Prelievo"],["solar","Produzione"],["sold","Immissione"],["heatPump","Pompa di calore"],["airConditioner","Climatizzatore"],["temp","Temperatura media",x=>fmt(x," °C")],["sun","Irraggiamento",x=>fmt(x," kWh/m²")],["independent","Autonomia",pct],["retained","FV trattenuto",pct]];
 function Indicators({item:i,source}){
  const rate=i.baseline>0&&present(i.saving)?i.saving/i.baseline:null;
  return <>
@@ -82,7 +83,31 @@ function Profile({points}){
  <small>Tocca la curva per leggere le medie di 10 minuti. Dove la linea arancio supera la verde, il fotovoltaico produce più di quanto consuma la casa.</small>
  </div>;
 }
-function Day({month,rates,sessions}){
+function Cars({v,open,day=false,readings=[]}){
+ const delta=present(v.diesel)&&present(v.known)?v.diesel-v.known:null;
+ const unit=x=>v.distance>0&&present(x)?euro(100*x/v.distance):"—";
+ const start=readings.at(-1),end=readings[0];
+ return <div className={s.card}>
+ <div className={s.line}><h3>Tesla o diesel?</h3><small>{day?"Ricariche del giorno":v.partial?"Dati parziali":"Costi energetici"}</small></div>
+ {v.distance>0?<><div className={s.carDelta}>
+ <small>{v.missing?"Differenza prima dei costi mancanti":delta<0?"Spesa extra Tesla":"Risparmio Tesla stimato"}</small>
+ <strong>{present(delta)?euro(v.missing?delta:Math.abs(delta)):"—"}</strong>
+ <div>{fmt(v.distance," km")} {v.estimated?"· percorrenza stimata":"· registrati"}</div>{v.litres>0&&<small>Diesel · {fmt(v.litres," l/100 km")} · {fmt(v.price," €/l")}</small>}</div>
+ <div className={s.grid}>{[["Ricariche",v.cost],["Gasolio",v.diesel]].map(([label,x])=><div key={label}><small>{label}</small><b>{euro(x)}</b><small>{unit(x)} / 100 km</small></div>)}</div>
+ {v.missing>0&&<div className={s.weather}>Costi noti {euro(v.known)}. Mancano i prezzi di {v.missing} ricariche esterne da sottrarre. <button type="button" onClick={open}>Completa in Tesla</button></div>}
+ <small>Energia caricata · {fmt(v.energy," kWh")} {present(v.home)&&"("+fmt(v.home)+" a casa, "+fmt(v.outside)+" fuori)"}</small>
+ {v.partial&&<small>Solo dati disponibili. Verifica le sessioni in Tesla prima di considerare completo il periodo.</small>}
+ {present(v.combined)&&<div className={s.weather}><b>FV e Tesla insieme · {euro(v.combined)}</b><br/>Rispetto alla stessa casa senza pannelli e agli stessi km a gasolio. Dal costo senza FV togliamo le ricariche domestiche, poi aggiungiamo il gasolio e sottraiamo le ricariche esterne.</div>}
+ </>:<small>{!day&&v.before?"In questo periodo non avevi la Tesla.":"Nessun confronto disponibile per questo periodo."}</small>}
+ {readings.length>1&&end.odometer_km>=start.odometer_km&&<small>Contachilometri · {fmt(end.odometer_km-start.odometer_km," km")} dal {energyDate(new Date(start.sample_timestamp)).slice(5).split("-").reverse().join("/")} al {energyDate(new Date(end.sample_timestamp)).slice(5).split("-").reverse().join("/")}. Dato separato dalla stima.</small>}
+ {v.distance>0&&<details><summary>Come confrontiamo le auto?</summary>
+ {v.price>0&&<>Gasolio {fmt(v.price," €/l")} · {fmt(v.litres," l/100 km")}. {v.fuelSource} </>}
+ Dove mancano km registrati usiamo 15 kWh/100 km come nel foglio. I km equivalenti delle ricariche possono essere percorsi in altri giorni. Per la casa usiamo il costo mensile con FV o la media mobile, per lo storico i costi del Bilancio. Il risparmio auto include già il vantaggio del FV sulle ricariche e non va sommato direttamente al risparmio elettrico.</details>}
+ <div className={s.load}><div className={s.line}><b>Jaecoo 7</b><b>{euro(v.jaecooCost)}</b></div>
+ <small>{present(v.jaecoo)?fmt(v.jaecoo," kWh")+" alla presa · tariffa domestica con FV":"Letture della presa insufficienti per il periodo"}</small></div>
+ </div>;
+}
+function Day({month,rates,sessions,vehicle,open}){
  const today=energyDate();
  const [date,setDate]=useState(month===today.slice(0,7)?today:month+"-01");
  const [data,set]=useState(null);
@@ -132,6 +157,7 @@ function Day({month,rates,sessions}){
  {!data||data.date!==date?<p>Carico le letture del giorno…</p>:data.failed?null:!day?<p>Nessun dettaglio giornaliero disponibile. I totali storici restano consultabili per mese e stagione.</p>:<>
  {day.last&&<small>Ultima lettura · {new Date(day.last).toLocaleTimeString("it-IT",{timeZone:"Europe/Rome"})}</small>}
  <Indicators item={summary([daily(day,rates(date.slice(0,7)))])} source={date===today?"Stima finora":"Stima giornaliera"}/>
+ <Cars day v={vehicle(date,{jaecoo:m.jaecoo})} open={open}/>
  <Profile key={date} points={day.points}/>
  <div className={s.card}><h3>Energia della giornata</h3>
  <div className={s.grid}>{[["Prodotta",m.solar],["Consumata",m.home],["Acquistata",m.grid],["Venduta",m.export]].map(([l,x])=><div key={l}><small>{l}</small><b>{fmt(x," kWh")}</b></div>)}</div>
@@ -155,7 +181,7 @@ function Day({month,rates,sessions}){
  </>}
  </>;
 }
-function Periods({month,history,scope}){
+function Periods({month,history,scope,vehicle,open,odometer}){
  const [y,m]=month.split("-").map(Number);
  const [other,choose]=useState(key(y-1,m-1));
  const [climate,update]=useState({});
@@ -182,18 +208,25 @@ function Periods({month,history,scope}){
   const rows=months.map(k=>history.find(r=>r.month===k)).filter(r=>present(r?.use));
   const result={...summary(rows),...climate[anchor]};
   if(months.includes("2026-12"))result.solar=result.retained=null;
-  return {months,rows,result,label:title(months),complete:rows.length===months.length&&months.at(-1)<energyDate().slice(0,7)};
+  const parts=months.map(k=>vehicle(k,history.find(r=>r.month===k)??{}));
+  const cars=months.length===1?parts[0]:fleetTotals(parts);
+  cars.before=months.at(-1)<="2025-12"&&!cars.distance;
+  if(!cars.before)Object.assign(result,{tesla:cars.saving,diesel:cars.diesel,carCost:cars.cost,km:cars.distance});
+  return {months,rows,result,cars,label:title(months),complete:rows.length===months.length&&months.at(-1)<energyDate().slice(0,7)};
  });
  const [a,b]=groups;
  const ok=a.complete&&b.complete&&a.label!==b.label;
  return <>
  <h3>{a.label}</h3>
  <Indicators item={a.result} source={!a.complete?'Periodo parziale':a.rows.some(r=>r.estimated)?'Stima':'Bolletta e GSE'}/>
+ <Cars v={a.cars} open={open} readings={odometer.filter(x=>a.months.includes(energyDate(new Date(x.sample_timestamp)).slice(0,7)))}/>
  <div className={s.picker}><label>Confronta con <input type="month" value={other} max={energyDate().slice(0,7)} onChange={e=>e.target.value&&choose(e.target.value)}/></label>
  {scope==="season"&&<button type="button" onClick={()=>choose(key(y,m-7))}>6 mesi prima</button>}
  <button type="button" onClick={()=>choose(key(y-1,m-1))}>Anno prima</button></div>
  <div className={s.grid}>{groups.map((g,i)=><div key={i}><b>{g.label}</b><small>{g.rows.length}/{g.months.length} mesi con dati · {g.rows.filter(r=>!r.estimated&&present(r.saving)).length} con bolletta e GSE</small></div>)}</div>
  {ok&&present(a.result.saving)&&present(b.result.saving)?<article>Variazione del risparmio<b>{euro(a.result.saving-b.result.saving)}</b></article>:<small>Scarto disponibile per periodi diversi, conclusi e con tutti i mesi valorizzati. I totali parziali includono solo i mesi disponibili.</small>}
+ {b.cars.before&&<div className={s.weather}>Nel periodo di confronto non avevi la Tesla. Il risparmio FV riguarda la sola elettricità. Il gasolio evitato va valutato a parte.</div>}
+ {scope!=="month"&&<small>Copertura Tesla · {a.label} {a.cars.count}/{a.months.length} mesi · {b.label} {b.cars.count}/{b.months.length} mesi. I valori parziali riguardano solo i mesi disponibili.</small>}
  <div className={s.card}><h3>Confronto per periodo</h3>
  {metrics.map(([field,label,format=x=>fmt(x," kWh")])=>{
   const max=Math.max(...groups.map(g=>Math.abs(g.result[field]??0)),.01);
@@ -205,8 +238,18 @@ function Periods({month,history,scope}){
 }
 export default function Analysis(props){
  const [scope,set]=useState("day");
+ const vehicle=(date,row)=>{
+  const month=date.slice(0,7),params=props.rates(month);
+  const recent=month===energyDate().slice(0,7)?props.fuel?.price:null;
+  const price=params.diesel??(row.historicalDiesel>0?row.historicalDiesel:recent??dieselReference.price);
+  const litres=params.dieselConsumption??6;
+  const fuelSource=(present(params.diesel)?"Prezzo manuale.":row.historicalDiesel>0?"Prezzo storico.":recent?"Prezzo regionale.":"Prezzo di riferimento del "+dieselReference.date+".")+
+    (!present(params.dieselConsumption)?" Consumo ipotizzato, modificabile in Parametri.":"");
+  return {...mobility({row,price,litres,jaecoo:row.jaecoo,day:date.length===10,rate:props.tariff(month).rate,
+    sessions:props.sessions.filter(x=>x.date.startsWith(date))}),fuelSource};
+ };
  return <section className={s.box}>
  <div className={s.tabs}>{Object.entries({day:"Giorno",month:"Mese",season:"Stagione",year:"Anno"}).map(([v,l])=><button type="button" aria-pressed={scope===v} onClick={()=>set(v)} key={v}>{l}</button>)}</div>
- {scope==="day"?<Day key={props.month} {...props}/>:<Periods key={scope+props.month} {...props} scope={scope}/>}
+ {scope==="day"?<Day key={props.month} vehicle={vehicle} {...props}/>:<Periods key={scope+props.month} vehicle={vehicle} {...props} scope={scope}/>}
  </section>;
 }

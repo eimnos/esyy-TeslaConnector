@@ -42,7 +42,8 @@ function balance(item, params) {
 
 function effectiveParams(current, date) {
   const versions = Object.keys(current.rates).filter(key=>key<=date).sort();
-  return {...current.params, ...(current.rates[versions.at(-1)] ?? {})};
+  const params = {...current.params, ...(current.rates[versions.at(-1)] ?? {})};
+  return {...params,dieselConsumption:params.dieselConsumption??6};
 }
 
 function readNumber(form, name) {
@@ -201,6 +202,7 @@ function Ledger({storageKey,cloudEnabled}) {
   const production = new Map((jaecoo?.key === jaecooYears ? jaecoo.rows ?? [] : [])
     .map(row => [row.bucket.slice(0, 7), row]));
   const history = [...new Set([...Object.keys(data.months), ...byMonth.keys(), ...production.keys(), month])].sort().map(key => ({
+    jaecoo: production.get(key)?.measurements?.jaecoo,
     heatPump: production.get(key)?.measurements?.heatPump,
     airConditioner: production.get(key)?.measurements?.airConditioner,
     solar: production.get(key)?.measurements?.solar,
@@ -296,7 +298,8 @@ function Ledger({storageKey,cloudEnabled}) {
       if(Math.abs(dx)>65&&Math.abs(dx)>2*Math.abs(dy))setTab(i=>Math.max(0,Math.min(sections.length-1,i+(dx<0?1:-1))));
       touch.current=null;
     }}>
-      {tab===1 && <Analysis month={month} history={history} rates={date=>effectiveParams(data,date)} sessions={[...charges.values()]}/>}
+      {tab===1 && <Analysis month={month} history={history} rates={date=>effectiveParams(data,date)} sessions={[...charges.values()].map(x=>({...x,home:x.home===true||data.places[placeKey(x.place)]==="home",price:sessionPrice(x)}))}
+        odometer={odometer??[]} open={()=>setTab(5)} tariff={tariff} fuel={fuel}/>}
       {tab===0 && <>
         <section className={styles.monthly} aria-label="KPI mensili">
           <h2>{monthLabel(month)}</h2>

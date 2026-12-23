@@ -379,7 +379,14 @@ export async function readPc(days, signal) {
   return [...(history?.data||[]).flatMap(r=>r.sample.rows),...recent.data.map(r=>r.sample)];
 }
 
-export async function savePcAlert(value) {
-  const {error}=await client.auth.updateUser({data:{pc_alert:value}});
+export async function readEmsChanges(signal){
+  const {data,error}=await client.from("afore_telemetry_samples").select("sample_timestamp,sample")
+    .eq("site_id",siteId).eq("source","ems_change").order("sample_timestamp",{ascending:false}).limit(100).abortSignal(signal);
+  if(error)throw error;
+  return data.filter(r=>Object.values(r.sample.changes).some(([a,b])=>a!=null&&b!=null&&a!==b));
+}
+
+export async function savePcAlert(value,ems=false) {
+  const {error}=await client.auth.updateUser({data:{[ems?"ems_alert":"pc_alert"]:value}});
   if(error)throw error;
 }

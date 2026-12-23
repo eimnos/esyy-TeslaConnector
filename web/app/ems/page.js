@@ -92,6 +92,7 @@ function Panel() {
       <span>{stale ? "Lettura scaduta" : "Ultima lettura"} · {date.format(stamp)}</span>
     </section>
     <section>
+      {(flags & ~65648)!==11&&<p role="status">Comandi sospesi per configurazione non riconosciuta. {flags & (1<<18)?"Bit 18 attivo, funzione da verificare.":""} Consulta le modifiche in Diagnostica.</p>}
       <h2>Modalità principale</h2>
       <select className={styles.mode} disabled={disabled} value={h[2500]} onChange={e=>{
         const i=Number(e.target.value);

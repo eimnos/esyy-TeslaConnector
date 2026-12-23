@@ -128,6 +128,12 @@ if __name__=="__main__":
             session.headers["apikey"]=read_key()
             print("Uploaded",upload(session,rows,state),len(rows),rows[-1]["utc"],flush=True)
             notify(session,rows[-1],state)
+            try:
+                from src.ems_watch import sync
+                sync(session,HOME,credential_path(),read_protected)
+                state.pop("ems_error",None)
+            except Exception as exc:
+                state["ems_error"]=type(exc).__name__
         state.pop("error",None)
         save(state)
     except Exception as exc:

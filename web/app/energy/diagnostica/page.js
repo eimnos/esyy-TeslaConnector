@@ -1,5 +1,6 @@
 "use client";
 import {useEffect,useState} from "react";
+import EmsLog from "./EmsLog";
 import Link from "next/link";
 import EnergyNav from "../energy-nav";
 import {diagnosticRows,useEnergyCloud} from "../use-energy-cloud";
@@ -154,6 +155,7 @@ function Monitor(){
       </select>
       <Trend key={metric} rows={data.rows} keys={metric==="afore_v"?["afore_v","shelly_v"]:[metric]}/>
     </section>}
+    <EmsLog/>
     <section><h2>Registro eventi</h2>
       <select aria-label="Tipo di evento" value={filter} onChange={e=>setFilter(e.target.value)}>
         <option value="">Tutti gli eventi</option>
